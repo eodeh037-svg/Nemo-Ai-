@@ -1,0 +1,570 @@
+import { useEffect, useState } from 'react';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+
+import { C, s } from '@/constants/design';
+import {
+  advisors,
+  bills,
+  categories,
+  dateAt,
+  localDate,
+  prettyDate,
+  Profile,
+} from '@/constants/data';
+import { Icon } from '@/components/Icon';
+import { Nemo } from '@/components/Nemo';
+import {
+  Button,
+  DateInput,
+  Field,
+  Input,
+  LinkButton,
+  Select,
+  ToggleRow,
+  T,
+} from '@/components/ui';
+import { useNemo } from '@/context/NemoContext';
+
+const titles: Record<string, string> = {
+  'add transaction': 'Add transaction',
+  'transaction detail': 'Transaction details',
+  'new goal': 'Create a savings goal',
+  'add savings': 'Add savings',
+  bills: 'Upcoming bills',
+  notifications: 'Notifications',
+  limits: 'Edit category limits',
+  advisor: 'Advisor details',
+  account: 'Account management',
+  'confirm sign out': 'Sign out?',
+  'conversation history': 'Conversation history',
+  milestone: 'Milestone reached',
+  'financial profile': 'Financial profile',
+  'personal information': 'Personal information',
+  'notification settings': 'Notification settings',
+  'security settings': 'Security settings',
+};
+
+function AddTransactionForm({ close }: { close: () => void }) {
+  const { setTx, setPeriod, announce, currencySymbol } = useNemo();
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState(categories[0].name);
+  const [date, setDate] = useState(dateAt(new Date().getDate()));
+  const lastDay = dateAt(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate());
+
+  const save = () => {
+    if (!name.trim()) return announce('Enter a transaction name.');
+    if (!(Number(amount) > 0)) return announce('Enter an amount greater than zero.');
+    if (!date || date < dateAt(1) || date > lastDay) return announce('Choose a date in the current month.');
+    setTx((current) => [
+      ...current,
+      {
+        id: Date.now(),
+        name: name.trim(),
+        category,
+        amount: Number(amount) * (category === 'Income' ? 1 : -1),
+        date,
+      },
+    ]);
+    setPeriod(0);
+    close();
+    announce('Transaction added.');
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Field label="Transaction name">
+        <Input value={name} onChangeText={setName} />
+      </Field>
+      <Field label={`Amount (${currencySymbol})`}>
+        <Input value={amount} onChangeText={setAmount} keyboardType="numeric" />
+      </Field>
+      <Field label="Category">
+        <Select
+          value={category}
+          options={[...categories.map((item) => item.name), 'Income']}
+          onChange={setCategory}
+        />
+      </Field>
+      <Field label="Date">
+        <DateInput value={date} onChange={setDate} />
+      </Field>
+      <Button onPress={save}>Save transaction</Button>
+    </View>
+  );
+}
+
+function NewGoalForm({ close }: { close: () => void }) {
+  const { setGoals, announce, currencySymbol } = useNemo();
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
+  const [saved, setSaved] = useState('0');
+  const [date, setDate] = useState('');
+  const today = localDate(new Date());
+
+  const save = () => {
+    if (!name.trim()) return announce('Enter a goal name.');
+    if (!(Number(target) > 0)) return announce('Enter a target greater than zero.');
+    if (!(Number(saved) >= 0)) return announce('Enter a saved amount of zero or more.');
+    if (!date || date < today) return announce('Choose today or a later date.');
+    setGoals((current) => [
+      ...current,
+      { name: name.trim(), target: Number(target), saved: Number(saved), date },
+    ]);
+    close();
+    announce('Savings goal created.');
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Field label="Goal name">
+        <Input value={name} onChangeText={setName} />
+      </Field>
+      <Field label={`Target amount (${currencySymbol})`}>
+        <Input value={target} onChangeText={setTarget} keyboardType="numeric" />
+      </Field>
+      <Field label={`Already saved (${currencySymbol})`}>
+        <Input value={saved} onChangeText={setSaved} keyboardType="numeric" />
+      </Field>
+      <Field label="Target date">
+        <DateInput value={date} onChange={setDate} placeholder="YYYY-MM-DD" />
+      </Field>
+      <Button onPress={save}>Create goal</Button>
+    </View>
+  );
+}
+
+function AddSavingsForm({ close }: { close: () => void }) {
+  const { goals, goalIndex, setGoals, setModal, announce, currencySymbol } = useNemo();
+  const [amount, setAmount] = useState('');
+  const goal = goals[goalIndex];
+
+  const save = () => {
+    if (!(Number(amount) > 0)) return announce('Enter an amount greater than zero.');
+    const reached = goal && goal.saved < goal.target && goal.saved + Number(amount) >= goal.target;
+    setGoals((current) =>
+      current.map((item, index) =>
+        index === goalIndex ? { ...item, saved: item.saved + Number(amount) } : item,
+      ),
+    );
+    setModal(reached ? 'milestone' : '');
+    announce(reached ? 'Savings milestone reached!' : 'Savings progress updated.');
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <T size={14} color={C.muted}>Log progress for {goal?.name}. This doesn’t move money.</T>
+      <Field label={`Amount (${currencySymbol})`}>
+        <Input value={amount} onChangeText={setAmount} keyboardType="numeric" />
+      </Field>
+      <Button onPress={save}>Record savings</Button>
+    </View>
+  );
+}
+
+function LimitsForm({ close }: { close: () => void }) {
+  const { limits, setLimits, announce, currencySymbol } = useNemo();
+  const [values, setValues] = useState<Record<string, string>>(
+    Object.fromEntries(categories.map((category, i) => [category.name, String(limits[i])])),
+  );
+
+  const save = () => {
+    const next = categories.map((category) => Number(values[category.name]));
+    if (next.some((value) => !Number.isFinite(value) || value < 0)) {
+      announce('Enter a limit of zero or more for each category.');
+      return;
+    }
+    setLimits(next);
+    close();
+    announce('Budget limits saved.');
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      {categories.map((category) => (
+        <Field key={category.name} label={`${category.name} limit (${currencySymbol})`}>
+          <Input
+            value={values[category.name]}
+            onChangeText={(value) => setValues((current) => ({ ...current, [category.name]: value }))}
+            keyboardType="numeric"
+          />
+        </Field>
+      ))}
+      <Button onPress={save}>Save limits</Button>
+    </View>
+  );
+}
+
+function ProfileForm({ mode, close }: { mode: 'financial profile' | 'personal information'; close: () => void }) {
+  const { draft, setDraft, profile, applyProfile, setProfile, profileDraft, announce, currencySymbol } = useNemo();
+  const save = () => {
+    if (mode === 'financial profile') {
+      if (![draft.income, draft.expenses, draft.savings].every((value) => Number.isFinite(value) && value >= 0)) {
+        announce('Enter amounts of zero or more.');
+        return;
+      }
+      applyProfile(draft, false);
+    } else {
+      if (!draft.name.trim()) return announce('Enter your full name.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) return announce('Enter a valid email address.');
+      setProfile(profile ? { ...profile, name: draft.name.trim(), email: draft.email.trim() } as Profile | null : { name: draft.name.trim(), email: draft.email.trim() } as Profile | null);
+    }
+    close();
+    announce('Profile updated.');
+  };
+
+  if (mode === 'financial profile') {
+    return (
+      <View style={{ gap: 12 }}>
+        {(
+          [
+            ['income', `Monthly income (${currencySymbol})`],
+            ['expenses', `Monthly expenses (${currencySymbol})`],
+            ['savings', `Monthly savings allocation (${currencySymbol})`],
+          ] as const
+        ).map(([key, label]) => (
+          <Field key={key} label={label}>
+            <Input
+              value={String(draft[key])}
+              keyboardType="numeric"
+              onChangeText={(value) => setDraft({ ...draft, [key]: Number(value) || 0 })}
+            />
+          </Field>
+        ))}
+        <Button onPress={save}>Save changes</Button>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Field label="Full name">
+        <Input value={draft.name} onChangeText={(value) => setDraft({ ...draft, name: value })} />
+      </Field>
+      <Field label="Email">
+        <Input
+          value={draft.email}
+          onChangeText={(value) => setDraft({ ...draft, email: value })}
+          keyboardType="email-address"
+          autoCapitalize="none"
+        />
+      </Field>
+      <Button onPress={save}>Save changes</Button>
+    </View>
+  );
+}
+
+export function GlobalSheet() {
+  const {
+    modal,
+    closeModal,
+    detail,
+    visible,
+    upcoming,
+    paid,
+    setPaid,
+    announce,
+    advisor,
+    settings,
+    setSettings,
+    hidden,
+    setHidden,
+    setModal,
+    go,
+    isAuthenticated,
+    isAuthPreview,
+    authUser,
+    authBusy,
+    startAuthPreview,
+    signOut,
+    conversations,
+    conversationsLoading,
+    historyLoading,
+    chatError,
+    conversationId,
+    loadConversations,
+    openConversation,
+    startNewConversation,
+    deleteChatConversation,
+  } = useNemo();
+  const { width, height } = useWindowDimensions();
+  const isMobile = width < 640;
+  const title = titles[modal] ?? modal.replace(/^./, (character) => character.toUpperCase());
+
+  useEffect(() => {
+    if (modal !== 'conversation history' || !isAuthenticated || isAuthPreview) return;
+    void loadConversations();
+  }, [isAuthPreview, isAuthenticated, loadConversations, modal]);
+
+  const content = () => {
+    if (modal === 'add transaction') return <AddTransactionForm close={closeModal} />;
+    if (modal === 'transaction detail' && detail) {
+      return (
+        <View style={{ gap: 12 }}>
+          <T display size={30} weight={800}>
+            {detail.amount > 0 ? '+' : '−'}{visible(Math.abs(detail.amount))}
+          </T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            <T size={14} weight={700}>{detail.name}</T>
+            <T size={14}> · {detail.category}</T>
+          </View>
+          <T size={14} color={C.muted}>{prettyDate(detail.date)}</T>
+          <Button variant="secondary" onPress={closeModal}>Done</Button>
+        </View>
+      );
+    }
+    if (modal === 'new goal') return <NewGoalForm close={closeModal} />;
+    if (modal === 'add savings') return <AddSavingsForm close={closeModal} />;
+    if (modal === 'milestone') {
+      return (
+        <View style={{ alignItems: 'center', gap: 12 }}>
+          <Nemo mood="celebrating" size={160} />
+          <T size={14} weight={700}>You reached your goal!</T>
+          <Button onPress={closeModal}>Keep it up</Button>
+        </View>
+      );
+    }
+    if (modal === 'bills') {
+      return (
+        <View style={{ gap: 8 }}>
+          {bills.map((bill) => (
+            <View key={bill.name} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 12, backgroundColor: C.paper, padding: 12 }}>
+              <View>
+                <T size={14} weight={700}>{bill.name}</T>
+                <T size={14} color={C.muted}>{prettyDate(bill.date)} · {visible(bill.amount)}</T>
+              </View>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setPaid((current) =>
+                    current.includes(bill.name)
+                      ? current.filter((name) => name !== bill.name)
+                      : [...current, bill.name],
+                  );
+                  announce('Bill status updated.');
+                }}
+              >
+                {paid.includes(bill.name) ? 'Paid · undo' : 'Mark as paid'}
+              </Button>
+            </View>
+          ))}
+          <T size={14} color={C.muted}>This updates the reminder only; no payment is made.</T>
+        </View>
+      );
+    }
+    if (modal === 'limits') return <LimitsForm close={closeModal} />;
+    if (modal === 'notifications') {
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, backgroundColor: C.paper, padding: 12 }}>
+          <Nemo mood="surprised" size={80} />
+          <View style={{ flex: 1 }}>
+            <T size={14} weight={700}>{upcoming.length ? 'Upcoming commitments' : 'You’re all caught up'}</T>
+            <T size={14} color={C.muted}>
+              {upcoming.length ? `${upcoming.length} bills are on your monthly plan.` : 'No unpaid bills in your demo plan.'}
+            </T>
+            {upcoming.length > 0 ? <LinkButton onPress={() => setModal('bills')}>Review bills</LinkButton> : null}
+          </View>
+        </View>
+      );
+    }
+    if (modal === 'advisor') {
+      const person = advisors[advisor];
+      return (
+        <View style={{ gap: 12 }}>
+          <T size={14} weight={700}>{person.name}</T>
+          <T size={14} color={C.muted}>{person.bio}</T>
+          <T size={14} color={C.muted}>Sample listing. Contact details and booking aren’t available in this demo.</T>
+          <Button variant="secondary" onPress={closeModal}>Back to advisors</Button>
+        </View>
+      );
+    }
+    if (modal === 'financial profile' || modal === 'personal information') {
+      return <ProfileForm mode={modal} close={closeModal} />;
+    }
+    if (modal === 'notification settings' || modal === 'security settings') {
+      const rows =
+        modal === 'security settings'
+          ? ([['privacy', 'Hide balances']] as const)
+          : ([['reminders', 'Bill reminders'], ['insights', 'Weekly insights']] as const);
+      return (
+        <View style={{ gap: 8 }}>
+          {rows.map(([key, label]) => (
+            <ToggleRow
+              key={key}
+              label={label}
+              checked={key === 'privacy' ? hidden : settings[key as 'reminders' | 'insights']}
+              onChange={(checked) => {
+                if (key === 'privacy') setHidden(checked);
+                else setSettings({ ...settings, [key]: checked });
+              }}
+            />
+          ))}
+          <T size={14} color={C.muted}>
+            {modal === 'security settings'
+              ? 'Balances can be hidden from view. Your saved financial profile is unaffected.'
+              : 'Preferences are previewed locally; no notifications are sent.'}
+          </T>
+        </View>
+      );
+    }
+    if (modal === 'confirm sign out') {
+      return (
+        <View style={{ gap: 12 }}>
+          <T size={14} color={C.muted}>
+            You’ll be returned to the welcome screen and asked to sign in again. Your saved financial profile stays on the server; only this device’s session and demo data are cleared.
+          </T>
+          <Button
+            disabled={authBusy}
+            accessibilityLabel="Confirm sign out"
+            onPress={() => void signOut()}
+          >
+            {authBusy ? 'Signing out…' : 'Yes, sign out'}
+          </Button>
+          <Button variant="secondary" disabled={authBusy} onPress={() => setModal('account')}>
+            Cancel
+          </Button>
+        </View>
+      );
+    }
+    if (modal === 'account') {
+      return (
+        <View style={{ gap: 12 }}>
+          <T size={14} color={C.muted}>
+            {isAuthenticated && !isAuthPreview
+              ? `Signed in as ${authUser?.email ?? 'your account'}. Signing out keeps your saved financial profile.`
+              : 'You’re using a demo session. You can explore the welcome, sign-in, and recovery screens without creating an account.'}
+          </T>
+          {isAuthPreview ? (
+            <Button onPress={() => go('Home')}>Back to dashboard</Button>
+          ) : (
+            <>
+              <Button onPress={() => startAuthPreview('Splash')}>Preview welcome flow</Button>
+              <Button variant="secondary" onPress={() => startAuthPreview('Reset password')}>Preview password recovery</Button>
+              {isAuthenticated ? (
+                <Button variant="secondary" onPress={() => setModal('confirm sign out')}>
+                  Sign out
+                </Button>
+              ) : null}
+            </>
+          )}
+        </View>
+      );
+    }
+    if (modal === 'conversation history') {
+      return (
+        <View style={{ gap: 12 }}>
+          {!isAuthenticated || isAuthPreview ? (
+            <T size={14} color={C.muted}>Sign in to load your saved conversations.</T>
+          ) : null}
+          {chatError ? <T size={14} color={C.danger}>{chatError}</T> : null}
+
+          <Button
+            variant="secondary"
+            disabled={!isAuthenticated || isAuthPreview || conversationsLoading || historyLoading}
+            onPress={() => void loadConversations()}
+          >
+            {conversationsLoading ? 'Loading conversations…' : 'Refresh conversations'}
+          </Button>
+
+          {isAuthenticated && !isAuthPreview && conversations.length === 0 && !conversationsLoading ? (
+            <T size={14} color={C.muted}>No saved conversations yet. Ask Nemo a question to start one.</T>
+          ) : null}
+
+          {conversations.map((item) => (
+            <View
+              key={item.id}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: conversationId === item.id ? C.forest : C.line,
+                backgroundColor: conversationId === item.id ? C.mint : C.paper,
+                paddingVertical: 6,
+                paddingHorizontal: 8,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open conversation: ${item.title}`}
+                disabled={historyLoading}
+                onPress={() => {
+                  void openConversation(item.id);
+                  closeModal();
+                }}
+                style={{ flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}
+              >
+                <T size={14} weight={700} numberOfLines={1}>{item.title}</T>
+                <T size={12} color={C.muted}>{prettyDate(localDate(new Date(item.lastMessageAt)))}</T>
+              </Pressable>
+              <Button
+                variant="secondary"
+                accessibilityLabel={`Delete conversation: ${item.title}`}
+                disabled={historyLoading}
+                onPress={() => void deleteChatConversation(item.id)}
+                style={{ minHeight: 40, paddingHorizontal: 10 }}
+              >
+                <T size={13} weight={700} color={C.danger}>Delete</T>
+              </Button>
+            </View>
+          ))}
+
+          <Button
+            variant="secondary"
+            onPress={() => {
+              startNewConversation();
+              closeModal();
+              announce('Started a new conversation.');
+            }}
+          >
+            Start a new conversation
+          </Button>
+          <Button variant="secondary" onPress={closeModal}>Return to conversation</Button>
+        </View>
+      );
+    }
+    return null;
+  };
+
+  if (!modal) return null;
+
+  return (
+    <Modal visible transparent animationType="none" onRequestClose={closeModal} statusBarTranslucent>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close sheet"
+        onPress={closeModal}
+        style={{ flex: 1, backgroundColor: 'rgba(17,45,37,0.5)', justifyContent: isMobile ? 'flex-end' : 'center', alignItems: 'center' }}
+      >
+        <Pressable
+          onPress={() => {}}
+          style={{ width: isMobile ? width : Math.min(width * 0.94, 480), maxHeight: height * 0.9 }}
+        >
+          <View
+            style={[
+              s.panel,
+              {
+                maxHeight: height * 0.9,
+                borderRadius: isMobile ? 26 : 26,
+                borderBottomLeftRadius: isMobile ? 0 : 26,
+                borderBottomRightRadius: isMobile ? 0 : 26,
+                padding: isMobile ? 20 : 24,
+              },
+            ]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 16 }}>
+              <T display size={20} weight={800}>{title}</T>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeModal} style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="close" size={20} color={C.ink} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 4 }}>
+              {content()}
+            </ScrollView>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}

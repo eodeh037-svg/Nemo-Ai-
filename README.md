@@ -25,6 +25,45 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Connect the backend
+
+The app reads the backend URL from `EXPO_PUBLIC_API_URL`. Copy `.env.example` to `.env`, then restart Expo whenever the value changes:
+
+```bash
+cp .env.example .env
+npx expo start
+```
+
+- iOS simulator and Expo web on this machine can use `EXPO_PUBLIC_API_URL=http://localhost:5000`.
+- A physical Android device resolves `localhost` to the phone, not this Mac. Put the phone on the same Wi-Fi network and use this Mac's LAN address instead, for example `EXPO_PUBLIC_API_URL=http://192.168.1.24:5000`. Find it with `ipconfig getifaddr en0` on macOS. The backend listens on all interfaces by default; make sure the Mac firewall allows inbound connections on port `5000`.
+- Expo web sends an `Origin` header, so set the backend's `CLIENT_URL` to the exact Expo web origin (for example `http://localhost:8081`, or the LAN equivalent). Native apps do not depend on CORS.
+- Do not put secrets in `EXPO_PUBLIC_*` variables; these values are public in the app bundle.
+
+Access and refresh tokens are stored with `expo-secure-store` on iOS and Android. SecureStore has no web implementation, so web sessions are memory-only and must be signed in again after a reload.
+
+## Financial onboarding and currency
+
+New accounts are taken through an eight-step financial onboarding flow after registration. Answers are saved to the authenticated user's profile as they move between steps, so closing the app and signing back in resumes at the same step. Completing onboarding marks the profile complete and sends the user straight to the dashboard on later sign-ins.
+
+The backend exposes these authenticated endpoints:
+
+- `GET /api/financial-profile`
+- `PUT /api/financial-profile` (partial updates, including `onboardingStep`)
+- `POST /api/financial-profile/complete`
+
+`userId` always comes from the JWT, never the request body. Currency codes are validated against a maintained ISO 4217 list (`Intl.supportedValuesOf('currency')` with a bundled fallback).
+
+The selected currency is the only formatting source used across the dashboard, budgets, goals, insights, transactions, and Nemo's demo responses. Formatting lives in `src/lib/currency.ts` and uses `Intl.NumberFormat`. **No automatic conversion is performed** — changing the display currency does not change stored amounts.
+
+Run the checks with:
+
+```bash
+npx tsc --noEmit
+npx expo lint
+npm test
+npm run test           # inside backend/
+```
+
 ## Get a fresh project
 
 When you're ready, run:

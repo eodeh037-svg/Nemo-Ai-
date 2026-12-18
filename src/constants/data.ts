@@ -155,7 +155,6 @@ export const routeToView: Record<string, string> = {
   '/welcome': 'Welcome',
   '/sign-in': 'Sign in',
   '/create-account': 'Create account',
-  '/reset-password': 'Reset password',
   '/onboarding': 'Onboarding',
 };
 
@@ -179,6 +178,5 @@ export const authRoutes = new Set([
   '/welcome',
   '/sign-in',
   '/create-account',
-  '/reset-password',
   '/onboarding',
 ]);

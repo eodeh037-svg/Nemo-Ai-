@@ -439,7 +439,6 @@ export function GlobalSheet() {
           ) : (
             <>
               <Button onPress={() => startAuthPreview('Splash')}>Preview welcome flow</Button>
-              <Button variant="secondary" onPress={() => startAuthPreview('Reset password')}>Preview password recovery</Button>
               {isAuthenticated ? (
                 <Button variant="secondary" onPress={() => setModal('confirm sign out')}>
                   Sign out

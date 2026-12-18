@@ -98,7 +98,6 @@ export default function SignInScreen() {
           </Button>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
-          <LinkButton onPress={() => go('Reset password')}>Forgot password?</LinkButton>
           <LinkButton onPress={() => go('Create account')}>Create account</LinkButton>
         </View>
       </View>

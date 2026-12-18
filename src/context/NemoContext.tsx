@@ -39,10 +39,7 @@ import { authenticatedRequest } from '@/lib/auth-session';
 import { formatMoney, getCurrencySymbol, parseMoney } from '@/lib/currency';
 import { clearTokens, readTokens, saveTokens } from '@/lib/secure-token-storage';
 
-import {
-  ExpoSpeechRecognitionModule,
-  useSpeechRecognitionEvent,
-} from 'expo-speech-recognition';
+import type * as ExpoSpeechRecognition from 'expo-speech-recognition';
 
 import {
   baseProfile,
@@ -55,6 +52,21 @@ import {
   type Profile,
   type Tx,
 } from '@/constants/data';
+
+type SpeechRecognitionModule = typeof ExpoSpeechRecognition;
+
+// The native module only exists in development/production builds that include
+// expo-speech-recognition. Expo Go and older APKs do not, and its static import
+// throws at startup - so it is loaded defensively and voice input degrades to a
+// friendly message instead of crashing the app.
+const loadSpeechRecognition = (): SpeechRecognitionModule | null => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-speech-recognition') as SpeechRecognitionModule;
+  } catch {
+    return null;
+  }
+};
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -410,41 +422,56 @@ function useNemoStore() {
 
   const voiceCallbackRef = useRef<((text: string) => void) | null>(null);
 
-  useSpeechRecognitionEvent('result', (event) => {
-    if (!event.isFinal) return;
-    const transcript = event.results[0]?.transcript;
-    if (transcript) voiceCallbackRef.current?.(transcript);
-  });
+  useEffect(() => {
+    const speech = loadSpeechRecognition();
+    if (!speech) return;
 
-  useSpeechRecognitionEvent('end', () => setVoice(false));
+    const subscriptions = [
+      speech.ExpoSpeechRecognitionModule.addListener('result', (event) => {
+        if (!event.isFinal) return;
+        const transcript = event.results[0]?.transcript;
+        if (transcript) voiceCallbackRef.current?.(transcript);
+      }),
+      speech.ExpoSpeechRecognitionModule.addListener('end', () => setVoice(false)),
+      speech.ExpoSpeechRecognitionModule.addListener('error', (event) => {
+        setVoice(false);
+        if (event.error === 'not-allowed') {
+          announce('Microphone permission is needed for voice input.');
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          announce('Voice input stopped. You can type instead.');
+        }
+      }),
+    ];
 
-  useSpeechRecognitionEvent('error', (event) => {
-    setVoice(false);
-    if (event.error === 'not-allowed') {
-      announce('Microphone permission is needed for voice input.');
-    } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-      announce('Voice input stopped. You can type instead.');
-    }
-  });
+    return () => subscriptions.forEach((subscription) => subscription.remove());
+  }, [announce]);
 
   const startVoice = useCallback(
     async (onResult: (text: string) => void) => {
-      if (voice) {
-        ExpoSpeechRecognitionModule.stop();
+      const speech = loadSpeechRecognition();
+      if (!speech) {
+        announce('Voice input is not available in this build. You can type instead.');
         return;
       }
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+
+      const module = speech.ExpoSpeechRecognitionModule;
+
+      if (voice) {
+        module.stop();
+        return;
+      }
+      const permission = await module.requestPermissionsAsync();
       if (!permission.granted) {
         announce('Microphone permission is needed for voice input.');
         return;
       }
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+      if (!module.isRecognitionAvailable()) {
         announce('Speech recognition is not available on this device. You can type instead.');
         return;
       }
       voiceCallbackRef.current = onResult;
       setVoice(true);
-      ExpoSpeechRecognitionModule.start({
+      module.start({
         lang: 'en-US',
         interimResults: true,
         continuous: false,

@@ -226,6 +226,55 @@ test('sends a reply, persists both messages, and supplies user-stored financial 
   assert.equal(await ChatMessage.countDocuments(), 2);
 });
 
+test('cleans markdown formatting from provider replies before returning and storing them', async () => {
+  const { token } = await registerUser();
+  await completeProfile(token);
+
+  groqHandler = () =>
+    groqJson({
+      choices: [
+        {
+          message: {
+            content: [
+              '### Budget snapshot',
+              '',
+              '**Income:** NGN 300,000',
+              '**Spent so far:** NGN 120,000 (40%)',
+              '',
+              '- Cut food spending by NGN 10,000',
+              '- Keep your savings target of NGN 50,000',
+              '',
+              'This is an estimate, not a guarantee.',
+            ].join('\n'),
+          },
+        },
+      ],
+    });
+
+  const result = await request('/api/chat', {
+    method: 'POST',
+    token,
+    body: { message: 'How am I doing?' },
+  });
+
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  const content = result.body.data.message.content as string;
+  assert.equal(content.includes('**'), false);
+  assert.equal(content.includes('###'), false);
+  assert.match(content, /Budget snapshot/);
+  assert.match(content, /Income: NGN 300,000/);
+  assert.match(content, /Spent so far: NGN 120,000 \(40%\)/);
+  assert.match(content, /• Cut food spending by NGN 10,000/);
+  assert.match(content, /• Keep your savings target of NGN 50,000/);
+  assert.match(content, /This is an estimate, not a guarantee\./);
+
+  const conversationId = result.body.data.conversation.id as string;
+  const history = await request(`/api/chat/conversations/${conversationId}`, { token });
+  assert.equal(history.status, 200);
+  const stored = history.body.data.messages[1].content as string;
+  assert.equal(stored, content);
+});
+
 test('isolates conversations between users and only deletes owned conversations', async () => {
   const alice = await registerUser();
   const bob = await registerUser();

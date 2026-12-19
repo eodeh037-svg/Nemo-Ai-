@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { env } from '../../config/env.js';
 import { ApiError } from '../../utils/ApiError.js';
+import { formatChatReply } from './formatReply.js';
 
 const GROQ_CHAT_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MAX_REPLY_LENGTH = 12_000;
@@ -93,13 +94,7 @@ export async function askGroq(
     throw new ApiError(502, 'The AI provider returned an invalid response.');
   }
 
-  let content = parsed.data.choices[0].message.content.trim();
-  if (!content) {
-    throw new ApiError(502, 'The AI provider returned an empty response.');
-  }
-
-  // Asterisks preserved in user messages for formatting
-
+  const content = formatChatReply(parsed.data.choices[0].message.content);
   if (!content) {
     throw new ApiError(502, 'The AI provider returned an empty response.');
   }

@@ -955,6 +955,37 @@ function useNemoStore() {
     [announce, financialBusy, financialDraft, isAuthPreview, isAuthenticated],
   );
 
+  const saveFinancialProfile = useCallback(async (): Promise<boolean> => {
+    if (financialBusy) return false;
+    if (!isAuthenticated || isAuthPreview) {
+      // Preview mode keeps local-only state; nothing to persist.
+      if (authUser) applySessionProfile(authUser, financialProfile);
+      return true;
+    }
+    setFinancialBusy(true);
+    setFinancialError('');
+    try {
+      const saved = await authenticatedRequest((token) =>
+        api.financialProfile.save(token, {
+          ...toFinancialInput(financialDraft),
+          onboardingStep: financialProfile?.onboardingCompleted ? 7 : (financialProfile?.onboardingStep ?? 0),
+        }),
+      );
+      setFinancialProfile(saved);
+      setFinancialDraft(draftFromProfile(saved));
+      if (authUser) applySessionProfile(authUser, saved);
+      announce('Financial profile saved.');
+      return true;
+    } catch (error) {
+      const message = apiErrorMessage(error);
+      setFinancialError(message);
+      announce(message);
+      return false;
+    } finally {
+      setFinancialBusy(false);
+    }
+  }, [announce, applySessionProfile, authUser, financialBusy, financialDraft, financialProfile, isAuthPreview, isAuthenticated]);
+
   const finishOnboarding = useCallback(async (): Promise<void> => {
     if (financialBusy) return;
     if (!isAuthenticated || isAuthPreview) {
@@ -1148,6 +1179,7 @@ function useNemoStore() {
     financialError,
     setFinancialError,
     saveFinancialProgress,
+    saveFinancialProfile,
     finishOnboarding,
     skipOnboarding,
     resetFinancialDraft,

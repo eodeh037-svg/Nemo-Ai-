@@ -9,8 +9,9 @@ import {
   dateAt,
   localDate,
   prettyDate,
-  Profile,
 } from '@/constants/data';
+import { PAY_FREQUENCIES } from '@/lib/api';
+import { parseMoney } from '@/lib/currency';
 import { Icon } from '@/components/Icon';
 import { Nemo } from '@/components/Nemo';
 import {
@@ -229,65 +230,6 @@ function LimitsForm({ close }: { close: () => void }) {
   );
 }
 
-function ProfileForm({ mode, close }: { mode: 'financial profile' | 'personal information'; close: () => void }) {
-  const { draft, setDraft, profile, applyProfile, setProfile, profileDraft, announce, currencySymbol } = useNemo();
-  const save = () => {
-    if (mode === 'financial profile') {
-      if (![draft.income, draft.expenses, draft.savings].every((value) => Number.isFinite(value) && value >= 0)) {
-        announce('Enter amounts of zero or more.');
-        return;
-      }
-      applyProfile(draft, false);
-    } else {
-      if (!draft.name.trim()) return announce('Enter your full name.');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email)) return announce('Enter a valid email address.');
-      setProfile(profile ? { ...profile, name: draft.name.trim(), email: draft.email.trim() } as Profile | null : { name: draft.name.trim(), email: draft.email.trim() } as Profile | null);
-    }
-    close();
-    announce('Profile updated.');
-  };
-
-  if (mode === 'financial profile') {
-    return (
-      <View style={{ gap: 12 }}>
-        {(
-          [
-            ['income', `Monthly income (${currencySymbol})`],
-            ['expenses', `Monthly expenses (${currencySymbol})`],
-            ['savings', `Monthly savings allocation (${currencySymbol})`],
-          ] as const
-        ).map(([key, label]) => (
-          <Field key={key} label={label}>
-            <Input
-              value={String(draft[key])}
-              keyboardType="numeric"
-              onChangeText={(value) => setDraft({ ...draft, [key]: Number(value) || 0 })}
-            />
-          </Field>
-        ))}
-        <Button onPress={save}>Save changes</Button>
-      </View>
-    );
-  }
-
-  return (
-    <View style={{ gap: 12 }}>
-      <Field label="Full name">
-        <Input value={draft.name} onChangeText={(value) => setDraft({ ...draft, name: value })} />
-      </Field>
-      <Field label="Email">
-        <Input
-          value={draft.email}
-          onChangeText={(value) => setDraft({ ...draft, email: value })}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-      </Field>
-      <Button onPress={save}>Save changes</Button>
-    </View>
-  );
-}
-
 function CommitmentsForm() {
   const { commitments, addCommitment, removeCommitment, togglePaid, visible, announce, currencySymbol } =
     useNemo();
@@ -360,6 +302,129 @@ function CommitmentsForm() {
       <T size={14} color={C.muted}>
         This updates reminders only; no payment is made. Paid marks reset at the start of each month.
       </T>
+    </View>
+  );
+}
+
+function ProfileForm({ mode, close }: { mode: 'personal information' | 'financial profile'; close: () => void }) {
+  const {
+    authUser,
+    profile,
+    financialProfile,
+    financialDraft,
+    setFinancialDraft,
+    financialBusy,
+    saveFinancialProfile,
+    announce,
+    currencySymbol,
+  } = useNemo();
+
+  useEffect(() => {
+    if (mode !== 'financial profile') return;
+    if (financialProfile) {
+      // Seed the editor from the saved profile so edits are real, not stale defaults.
+      setFinancialDraft({
+        currency: financialProfile.currency,
+        monthlyIncome: financialProfile.monthlyIncome === 0 ? '' : String(financialProfile.monthlyIncome),
+        monthlyFixedExpenses: financialProfile.monthlyFixedExpenses === 0 ? '' : String(financialProfile.monthlyFixedExpenses),
+        monthlyVariableExpenses: financialProfile.monthlyVariableExpenses === 0 ? '' : String(financialProfile.monthlyVariableExpenses),
+        monthlySavingsTarget: financialProfile.monthlySavingsTarget === 0 ? '' : String(financialProfile.monthlySavingsTarget),
+        payFrequency: (financialProfile.payFrequency as any) ?? 'monthly',
+        financialGoals: financialProfile.financialGoals ?? [],
+        financialChallenges: financialProfile.financialChallenges ?? [],
+        name: authUser?.name ?? profile?.name ?? '',
+        email: authUser?.email ?? profile?.email ?? '',
+      });
+    }
+  }, [authUser?.email, authUser?.name, financialProfile, mode, profile?.email, profile?.name, setFinancialDraft]);
+
+  if (mode === 'personal information') {
+    return (
+      <View style={{ gap: 12 }}>
+        <Field label="Name">
+          <Input value={authUser?.name ?? profile?.name ?? ''} editable={false} />
+        </Field>
+        <Field label="Email">
+          <Input value={authUser?.email ?? profile?.email ?? ''} editable={false} />
+        </Field>
+        <T size={13} color={C.muted}>
+          Your account details are stored securely. Contact support if you need to change them.
+        </T>
+        <Button variant="secondary" onPress={close}>Close</Button>
+      </View>
+    );
+  }
+
+  const save = async () => {
+    const income = parseMoney(financialDraft.monthlyIncome);
+    if (income === null || income < 0) return announce('Enter a valid monthly income.');
+    const fixed = parseMoney(financialDraft.monthlyFixedExpenses || '0') ?? 0;
+    const variable = parseMoney(financialDraft.monthlyVariableExpenses || '0') ?? 0;
+    const savings = parseMoney(financialDraft.monthlySavingsTarget || '0') ?? 0;
+    if (fixed < 0 || variable < 0 || savings < 0) return announce('Amounts can’t be negative.');
+    const ok = await saveFinancialProfile();
+    if (ok) close();
+  };
+
+  return (
+    <View style={{ gap: 12 }}>
+      <Field label={`Monthly income (${currencySymbol})`}>
+        <Input
+          value={financialDraft.monthlyIncome}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, monthlyIncome: value })}
+          keyboardType="numeric"
+          placeholder="0"
+        />
+      </Field>
+      <Field label="Pay frequency">
+        <Select
+          value={financialDraft.payFrequency}
+          options={[...PAY_FREQUENCIES]}
+          onChange={(value) => setFinancialDraft({ ...financialDraft, payFrequency: value as any })}
+        />
+      </Field>
+      <Field label={`Fixed monthly expenses (${currencySymbol})`}>
+        <Input
+          value={financialDraft.monthlyFixedExpenses}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, monthlyFixedExpenses: value })}
+          keyboardType="numeric"
+          placeholder="0"
+        />
+      </Field>
+      <Field label={`Variable monthly expenses (${currencySymbol})`}>
+        <Input
+          value={financialDraft.monthlyVariableExpenses}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, monthlyVariableExpenses: value })}
+          keyboardType="numeric"
+          placeholder="0"
+        />
+      </Field>
+      <Field label={`Monthly savings target (${currencySymbol})`}>
+        <Input
+          value={financialDraft.monthlySavingsTarget}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, monthlySavingsTarget: value })}
+          keyboardType="numeric"
+          placeholder="0"
+        />
+      </Field>
+      <Field label="Financial goals (comma separated)">
+        <Input
+          value={financialDraft.financialGoals.join(', ')}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, financialGoals: value.split(',').map((s) => s.trim()).filter(Boolean) })}
+          placeholder="Emergency fund, Rent"
+        />
+      </Field>
+      <Field label="Financial challenges (comma separated)">
+        <Input
+          value={financialDraft.financialChallenges.join(', ')}
+          onChangeText={(value) => setFinancialDraft({ ...financialDraft, financialChallenges: value.split(',').map((s) => s.trim()).filter(Boolean) })}
+          placeholder="Irregular income, Overspending"
+        />
+      </Field>
+      <Button disabled={financialBusy} onPress={() => void save()}>
+        {financialBusy ? 'Saving…' : 'Save changes'}
+      </Button>
+      <Button variant="secondary" onPress={close}>Cancel</Button>
     </View>
   );
 }

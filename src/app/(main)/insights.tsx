@@ -7,7 +7,7 @@ import { Icon } from '@/components/Icon';
 import { Nemo } from '@/components/Nemo';
 import { BreakdownSection, CashFlowSection } from '@/components/charts';
 import { ScreenHeader } from '@/components/common';
-import { LinkButton, Select, SectionTitle, T } from '@/components/ui';
+import { LinkButton, SectionTitle, T } from '@/components/ui';
 import { useNemo } from '@/context/NemoContext';
 
 export default function InsightsScreen() {
@@ -22,7 +22,6 @@ export default function InsightsScreen() {
     week,
     setWeek,
     period,
-    setPeriod,
     visible,
     firstGoal,
     savings,
@@ -31,8 +30,6 @@ export default function InsightsScreen() {
   const { width } = useWindowDimensions();
   const twoCols = width >= 1024;
   const smallCols = width >= 640;
-  // Show only the current month; monthName() is date-based so it rolls over automatically.
-  const monthOptions = [monthName(0)];
 
   const weekly = Array.from({ length: 4 }, (_, i) =>
     monthTx
@@ -56,24 +53,11 @@ export default function InsightsScreen() {
   const hasPrevious = previousMonthTx.length > 0;
 
   const picker = (
-    <View style={[s.secondary, { position: 'relative', paddingHorizontal: 12 }]}>
+    <View style={[s.secondary, { paddingHorizontal: 12 }]}>
       <Icon name="date" size={17} color={C.ink} />
-      <View style={{ minWidth: 130 }}>
-        <Select
-          value={String(period)}
-          options={monthOptions}
-          onChange={(value) => {
-            setPeriod(Number(value));
-            setSlice(-1);
-            setWeek(-1);
-          }}
-          accessibilityLabel="Insights month"
-          style={{ minHeight: 28, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }}
-        />
-      </View>
-      <View style={{ position: 'absolute', right: 12, pointerEvents: 'none' }}>
-        <Icon name="down" size={14} color={C.ink} />
-      </View>
+      <T size={14} weight={700} color={C.ink} style={{ minWidth: 130 }}>
+        {monthName(0)}
+      </T>
     </View>
   );
 

@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon';
 import { Nemo } from '@/components/Nemo';
 import { BreakdownSection } from '@/components/charts';
 import { ChooseCard, MonthlyPlan, TransactionRows, UpcomingCommitments } from '@/components/common';
-import { LinkButton, Select, T } from '@/components/ui';
+import { LinkButton, T } from '@/components/ui';
 import { useNemo } from '@/context/NemoContext';
 
 export default function DashboardScreen() {
@@ -22,40 +22,22 @@ export default function DashboardScreen() {
     income,
     spent,
     percent,
-    period,
-    setPeriod,
-    setSlice,
-    setWeek,
     monthSortedTx,
     categoryTotals,
     slice,
+    setSlice,
   } = useNemo();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const desktop = width >= 768;
   const heroSize = Math.min(55.2, Math.max(34.4, width * 0.05));
-  // Show only the current month; monthName() is date-based so it rolls over automatically.
-  const monthOptions = [monthName(0)];
 
   const monthPicker = (
-    <View style={[s.secondary, { position: 'relative', minWidth: 168, paddingRight: 8 }]}>
+    <View style={[s.secondary, { minWidth: 168, paddingRight: 12 }]}>
       <Icon name="date" size={17} color={C.ink} />
-      <View style={{ minWidth: 130 }}>
-        <Select
-          value={String(period)}
-          options={monthOptions}
-          onChange={(value) => {
-            setPeriod(Number(value));
-            setSlice(-1);
-            setWeek(-1);
-          }}
-          accessibilityLabel="Dashboard month"
-          style={{ minHeight: 28, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }}
-        />
-      </View>
-      <View style={{ position: 'absolute', right: 12, pointerEvents: 'none' }}>
-        <Icon name="down" size={14} color={C.ink} />
-      </View>
+      <T size={14} weight={700} color={C.ink} style={{ minWidth: 130 }}>
+        {monthName(0)}
+      </T>
     </View>
   );
 

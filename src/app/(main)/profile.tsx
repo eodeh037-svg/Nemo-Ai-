@@ -58,7 +58,6 @@ export default function ProfileScreen() {
     openModal,
     visible,
     profileDraft,
-    go,
     hidden,
     settings,
     currencyCode,
@@ -154,14 +153,14 @@ export default function ProfileScreen() {
               <SettingCard
                 icon="people"
                 label="Account management"
-                description="Preview the welcome, sign-in, and recovery screens."
+                description="Preview the welcome and sign-in screens."
                 onPress={() => openModal('account')}
               />
               <SettingCard
-                icon="spark"
-                label="Find an advisor"
-                description="Explore sample finance specialists."
-                onPress={() => go('Find an advisor')}
+                icon="out"
+                label="Sign out"
+                description="End this session on this device."
+                onPress={() => openModal('confirm sign out')}
               />
             </View>
           </Group>

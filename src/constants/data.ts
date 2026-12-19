@@ -1,12 +1,12 @@
 export type Tx = {
-  id: number;
+  id: number | string;
   name: string;
   category: string;
   amount: number;
   date: string;
 };
 
-export type Goal = { name: string; target: number; saved: number; date: string };
+export type Goal = { id?: string; name: string; target: number; saved: number; date: string };
 export type Profile = {
   name: string;
   email: string;
@@ -22,15 +22,34 @@ export type Profile = {
 
 const now = new Date();
 
-export const monthName = (offset = 0) =>
-  new Date(now.getFullYear(), now.getMonth() - offset, 1).toLocaleDateString('en', {
+export const monthName = (offset = 0) => {
+  const today = new Date();
+  return new Date(today.getFullYear(), today.getMonth() - offset, 1).toLocaleDateString('en', {
     month: 'long',
     year: 'numeric',
   });
+};
 export const localDate = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-export const dateAt = (day: number) =>
-  localDate(new Date(now.getFullYear(), now.getMonth(), day));
+export const dateAt = (day: number) => {
+  const today = new Date();
+  return localDate(new Date(today.getFullYear(), today.getMonth(), day));
+};
+
+/** First and last day of the month `offset` months before the current one, as YYYY-MM-DD. */
+export const monthRange = (offset = 0): { start: string; end: string } => {
+  const today = new Date();
+  return {
+    start: localDate(new Date(today.getFullYear(), today.getMonth() - offset, 1)),
+    end: localDate(new Date(today.getFullYear(), today.getMonth() - offset + 1, 0)),
+  };
+};
+
+/** Transactions whose timestamps fall inside the given calendar month. */
+export const txInMonth = <T extends { date: string }>(items: T[], offset = 0): T[] => {
+  const { start, end } = monthRange(offset);
+  return items.filter((item) => item.date >= start && item.date <= end);
+};
 export const prettyDate = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString('en', { month: 'short', day: 'numeric' });
 
@@ -65,11 +84,6 @@ export const seeded: Tx[] = [
     amount,
     date: dateAt(Math.min(5 + i * 2, now.getDate())),
   })),
-];
-
-export const bills = [
-  { name: 'Internet subscription', date: dateAt(now.getDate() + 4), amount: 12500, icon: 'bolt' },
-  { name: 'Netflix subscription', date: dateAt(now.getDate() + 6), amount: 7000, icon: 'card' },
 ];
 
 export const baseProfile: Profile = {

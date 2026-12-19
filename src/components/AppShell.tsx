@@ -12,7 +12,7 @@ import { useNemo } from '@/context/NemoContext';
 export function AppShell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { go, view, unread, setUnread, openModal, profile, toast } = useNemo();
+  const { go, view, unread, setUnread, openModal, profile, toast, isAuthPreview } = useNemo();
   const desktop = Platform.OS === 'web' && width >= 1024;
   const profileName = profile?.name ?? 'Guest';
   const wide = width >= 1280;
@@ -194,9 +194,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Brand onPress={() => go('Home')} />
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: width >= 640 ? 12 : 8 }}>
-              {width >= 640 ? (
+              {width >= 640 && isAuthPreview ? (
                 <View style={{ borderRadius: 999, borderWidth: 1, borderColor: '#daebdf', backgroundColor: '#eef7ee', paddingHorizontal: 10, paddingVertical: 4 }}>
-                  <T size={12} weight={700} color="#2b604c">DEMO WORKSPACE</T>
+                  <T size={12} weight={700} color="#2b604c">PREVIEW</T>
                 </View>
               ) : null}
               <Pressable

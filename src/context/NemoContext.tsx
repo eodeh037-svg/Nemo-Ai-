@@ -16,6 +16,7 @@ import { Platform } from 'react-native';
 import {
   api,
   apiErrorMessage,
+  ApiRequestError,
   PAY_FREQUENCIES,
   type AuthUser,
   type ChatConversation,
@@ -35,40 +36,71 @@ import {
   type LocalChatMessage,
 } from '@/lib/chat-state';
 
-import { authenticatedRequest } from '@/lib/auth-session';
+import { authenticatedRequest, SessionExpiredError } from '@/lib/auth-session';
 import { formatMoney, getCurrencySymbol, parseMoney } from '@/lib/currency';
 import { clearTokens, readTokens, saveTokens } from '@/lib/secure-token-storage';
 
-import type * as ExpoSpeechRecognition from 'expo-speech-recognition';
+import { requireOptionalNativeModule } from 'expo';
 
 import {
   baseProfile,
-  bills,
   categories,
   dateAt,
+  localDate,
   routeToView,
+  txInMonth,
   viewToRoute,
   type Goal,
   type Profile,
   type Tx,
 } from '@/constants/data';
 
-type SpeechRecognitionModule = typeof ExpoSpeechRecognition;
+type SpeechResultEvent = { isFinal: boolean; results: { transcript: string }[] };
+type SpeechErrorEvent = { error: string };
 
-// The native module only exists in development/production builds that include
-// expo-speech-recognition. Expo Go and older APKs do not, and its static import
-// throws at startup - so it is loaded defensively and voice input degrades to a
-// friendly message instead of crashing the app.
+type SpeechEventMap = {
+  result: SpeechResultEvent;
+  end: undefined;
+  error: SpeechErrorEvent;
+};
+
+type SpeechRecognitionModule = {
+  start: (options: { lang: string; interimResults: boolean; continuous: boolean }) => void;
+  stop: () => void;
+  abort: () => void;
+  isRecognitionAvailable: () => boolean;
+  requestPermissionsAsync: () => Promise<{ granted: boolean }>;
+  addListener: <K extends keyof SpeechEventMap>(
+    eventName: K,
+    listener: (event: SpeechEventMap[K]) => void,
+  ) => { remove: () => void };
+};
+
+// The native module only exists in builds that include expo-speech-recognition.
+// Expo Go and older APKs do not, and requiring the package throws during module
+// evaluation there - so the native module is probed without throwing and voice
+// input degrades to a friendly message instead of crashing the app.
 const loadSpeechRecognition = (): SpeechRecognitionModule | null => {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require('expo-speech-recognition') as SpeechRecognitionModule;
-  } catch {
-    return null;
+  if (Platform.OS === 'web') {
+    try {
+      // Registers the web implementation exposed through the same module name.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require('expo-speech-recognition');
+    } catch {
+      return null;
+    }
   }
+  return requireOptionalNativeModule<SpeechRecognitionModule>('ExpoSpeechRecognition');
 };
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+
+export type Commitment = { id: number; name: string; amount: number; dueDay: number };
+
+const currentMonthKey = (): string => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+};
 
 export type FinancialDraft = {
   currency: string;
@@ -152,7 +184,9 @@ function useNemoStore() {
   const [prompt, setPrompt] = useState('');
   const [unread, setUnread] = useState(true);
   const [voice, setVoice] = useState(false);
-  const [paid, setPaid] = useState<string[]>([]);
+  const [commitments, setCommitments] = useState<Commitment[]>([]);
+  // Paid entries are stored with their calendar month so a new month starts fresh.
+  const [paid, setPaid] = useState<{ month: string; names: string[] }>({ month: '', names: [] });
   const [week, setWeek] = useState(-1);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -167,6 +201,7 @@ function useNemoStore() {
   const restoreStartedRef = useRef(false);
   const lastAutosaveRef = useRef('');
   const chatInFlightRef = useRef(false);
+  const financeLoadedForRef = useRef<string | null>(null);
 
   const { messages, thinking } = chatState;
 
@@ -176,25 +211,36 @@ function useNemoStore() {
   const view = routeToView[pathname] ?? 'Home';
   const isCurrent = period === 0;
 
+  // Transactions are the single source of truth for monthly figures: every
+  // monthly value is derived from this calendar-month slice, so a new month
+  // starts a fresh period automatically (no stored counters to reset, no
+  // duplicates, identical on every device).
+  const monthTx = useMemo(() => txInMonth(tx, period), [tx, period]);
+  const monthSortedTx = useMemo(
+    () => [...monthTx].sort((a, b) => b.date.localeCompare(a.date)),
+    [monthTx],
+  );
+
   const categoryTotals = useMemo(
     () =>
-      categories.map((category, i) =>
-        isCurrent && tx.length > 0
-          ? tx.filter((item) => item.category === category.name && item.amount < 0).reduce((sum, item) => sum - item.amount, 0)
-          : 0,
+      categories.map((category) =>
+        monthTx
+          .filter((item) => item.category === category.name && item.amount < 0)
+          .reduce((sum, item) => sum - item.amount, 0),
       ),
-    [isCurrent, tx],
+    [monthTx],
   );
   const spent = categoryTotals.reduce((sum, value) => sum + value, 0);
   const income = isCurrent && financialProfile?.monthlyIncome
-    ? financialProfile.monthlyIncome + tx.filter((item) => item.amount > 0 && item.id !== 3).reduce((sum, item) => sum + item.amount, 0)
+    ? financialProfile.monthlyIncome + monthTx.filter((item) => item.amount > 0).reduce((sum, item) => sum + item.amount, 0)
     : financialProfile?.monthlyIncome ?? profile?.income ?? 0;
   const savings = isCurrent && financialProfile?.monthlySavingsTarget !== undefined
     ? financialProfile.monthlySavingsTarget
     : profile?.savings ?? 0;
   const available = income - spent - savings;
   const limit = limits.reduce((sum, value) => sum + value, 0);
-  const percent = Math.round((spent / Math.max(limit, 1)) * 100);
+  // With no budget configured there is no meaningful usage percentage.
+  const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
 
   const currencyCode =
     pathname === '/onboarding' ? financialDraft.currency || 'NGN' : financialProfile?.currency || 'NGN';
@@ -248,7 +294,52 @@ function useNemoStore() {
   );
 
   const firstGoal = goals[0];
-  const upcoming = bills.filter((bill) => !paid.includes(bill.name));
+
+  // The month key is recomputed on every render, so when the calendar month
+  // changes the paid list naturally resets to empty.
+  const monthKey = currentMonthKey();
+  const paidNames = useMemo(
+    () => (paid.month === monthKey ? paid.names : []),
+    [paid, monthKey],
+  );
+
+  const commitmentsView = useMemo(() => {
+    const today = new Date();
+    const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    return commitments
+      .map((item) => ({
+        ...item,
+        date: localDate(
+          new Date(today.getFullYear(), today.getMonth(), Math.min(item.dueDay, lastDay)),
+        ),
+        isPaid: paidNames.includes(item.name),
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [commitments, paidNames]);
+
+  const upcoming = useMemo(
+    () => commitmentsView.filter((item) => !item.isPaid),
+    [commitmentsView],
+  );
+
+  const addCommitment = useCallback((input: { name: string; amount: number; dueDay: number }) => {
+    setCommitments((current) => [{ id: Date.now(), ...input }, ...current]);
+  }, []);
+
+  const removeCommitment = useCallback((id: number) => {
+    setCommitments((current) => current.filter((item) => item.id !== id));
+  }, []);
+
+  const togglePaid = useCallback((name: string) => {
+    const key = currentMonthKey();
+    setPaid((current) => {
+      const names = current.month === key ? current.names : [];
+      return {
+        month: key,
+        names: names.includes(name) ? names.filter((item) => item !== name) : [...names, name],
+      };
+    });
+  }, []);
 
   const go = useCallback(
     (next: string) => {
@@ -427,13 +518,13 @@ function useNemoStore() {
     if (!speech) return;
 
     const subscriptions = [
-      speech.ExpoSpeechRecognitionModule.addListener('result', (event) => {
+      speech.addListener('result', (event) => {
         if (!event.isFinal) return;
         const transcript = event.results[0]?.transcript;
         if (transcript) voiceCallbackRef.current?.(transcript);
       }),
-      speech.ExpoSpeechRecognitionModule.addListener('end', () => setVoice(false)),
-      speech.ExpoSpeechRecognitionModule.addListener('error', (event) => {
+      speech.addListener('end', () => setVoice(false)),
+      speech.addListener('error', (event) => {
         setVoice(false);
         if (event.error === 'not-allowed') {
           announce('Microphone permission is needed for voice input.');
@@ -454,24 +545,22 @@ function useNemoStore() {
         return;
       }
 
-      const module = speech.ExpoSpeechRecognitionModule;
-
       if (voice) {
-        module.stop();
+        speech.stop();
         return;
       }
-      const permission = await module.requestPermissionsAsync();
+      const permission = await speech.requestPermissionsAsync();
       if (!permission.granted) {
         announce('Microphone permission is needed for voice input.');
         return;
       }
-      if (!module.isRecognitionAvailable()) {
+      if (!speech.isRecognitionAvailable()) {
         announce('Speech recognition is not available on this device. You can type instead.');
         return;
       }
       voiceCallbackRef.current = onResult;
       setVoice(true);
-      module.start({
+      speech.start({
         lang: 'en-US',
         interimResults: true,
         continuous: false,
@@ -521,9 +610,20 @@ function useNemoStore() {
     setAuthBusy(true);
     setAuthError('');
 
+    // Last-resort watchdog: guarantees the loading state resets even if an
+    // inner await (secure storage, an unresponsive network) never settles.
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const guard = new Promise<never>((_, reject) => {
+      watchdog = setTimeout(
+        () => reject(new Error('The request took too long. Check your connection and try again.')),
+        45_000,
+      );
+    });
+
     try {
-      return await action();
+      return await Promise.race([action(), guard]);
     } finally {
+      if (watchdog) clearTimeout(watchdog);
       authBusyRef.current = false;
       setAuthBusy(false);
     }
@@ -587,15 +687,196 @@ function useNemoStore() {
     return saved;
   }, []);
 
+  // All monthly figures are derived from these transactions, so they are the
+  // user's real records from the backend - never seeded or invented locally.
+  const loadFinanceData = useCallback(async () => {
+    const [txPage, goalData, budgetData] = await Promise.all([
+      authenticatedRequest((token) => api.financeData.listTransactions(token, 1, 500)),
+      authenticatedRequest((token) => api.financeData.listGoals(token)),
+      authenticatedRequest((token) => api.financeData.listBudgets(token)),
+    ]);
+    setTx(
+      txPage.items.map((item: any) => ({
+        id: String(item.id),
+        name: String(item.name),
+        category: String(item.category),
+        amount: Number(item.amount),
+        date: String(item.date).slice(0, 10),
+      })),
+    );
+    setGoals(
+      goalData.goals.map((item: any) => ({
+        id: String(item.id),
+        name: String(item.name),
+        target: Number(item.target),
+        saved: Number(item.saved),
+        date: String(item.targetDate).slice(0, 10),
+      })),
+    );
+    setLimits(categories.map((category) => Number(budgetData.budgets[category.name] ?? 0)));
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || isAuthPreview || !authUser) return;
+    if (financeLoadedForRef.current === authUser.id) return;
+    financeLoadedForRef.current = authUser.id;
+    void loadFinanceData().catch(() => {
+      // A read failure must not lock the app: empty states stay usable and the
+      // data is retried on the next launch.
+      financeLoadedForRef.current = null;
+    });
+  }, [authUser, isAuthenticated, isAuthPreview, loadFinanceData]);
+
+  const addTransactionRecord = useCallback(
+    async (input: { name: string; category: string; amount: number; date: string }): Promise<boolean> => {
+      if (!isAuthenticated || isAuthPreview) {
+        setTx((current) => [...current, { id: Date.now(), ...input }]);
+        return true;
+      }
+      try {
+        const created = await authenticatedRequest((token) => api.financeData.createTransaction(token, input));
+        setTx((current) => [
+          ...current,
+          {
+            id: String(created.id),
+            name: String(created.name),
+            category: String(created.category),
+            amount: Number(created.amount),
+            date: String(created.date).slice(0, 10),
+          },
+        ]);
+        return true;
+      } catch (error) {
+        announce(apiErrorMessage(error));
+        return false;
+      }
+    },
+    [announce, isAuthenticated, isAuthPreview],
+  );
+
+  const addGoalRecord = useCallback(
+    async (input: { name: string; target: number; saved: number; date: string }): Promise<boolean> => {
+      if (!isAuthenticated || isAuthPreview) {
+        setGoals((current) => [...current, input]);
+        return true;
+      }
+      try {
+        const created = await authenticatedRequest((token) =>
+          api.financeData.createGoal(token, {
+            name: input.name,
+            target: input.target,
+            saved: input.saved,
+            targetDate: input.date,
+          }),
+        );
+        setGoals((current) => [
+          ...current,
+          {
+            id: String(created.id),
+            name: String(created.name),
+            target: Number(created.target),
+            saved: Number(created.saved),
+            date: String(created.targetDate).slice(0, 10),
+          },
+        ]);
+        return true;
+      } catch (error) {
+        announce(apiErrorMessage(error));
+        return false;
+      }
+    },
+    [announce, isAuthenticated, isAuthPreview],
+  );
+
+  const recordGoalSavings = useCallback(
+    async (index: number, amount: number): Promise<boolean> => {
+      const goal = goals[index];
+      if (!goal) return false;
+      if (!isAuthenticated || isAuthPreview || !goal.id) {
+        setGoals((current) =>
+          current.map((item, i) => (i === index ? { ...item, saved: item.saved + amount } : item)),
+        );
+        return true;
+      }
+      try {
+        const updated = await authenticatedRequest((token) =>
+          api.financeData.addGoalSavings(token, goal.id as string, amount),
+        );
+        setGoals((current) =>
+          current.map((item, i) => (i === index ? { ...item, saved: Number(updated.saved) } : item)),
+        );
+        return true;
+      } catch (error) {
+        announce(apiErrorMessage(error));
+        return false;
+      }
+    },
+    [announce, goals, isAuthenticated, isAuthPreview],
+  );
+
+  const removeGoalRecord = useCallback(
+    async (index: number): Promise<boolean> => {
+      const goal = goals[index];
+      if (!goal) return false;
+      if (!isAuthenticated || isAuthPreview || !goal.id) {
+        setGoals((current) => current.filter((_, i) => i !== index));
+        return true;
+      }
+      try {
+        await authenticatedRequest((token) => api.financeData.deleteGoal(token, goal.id as string));
+        setGoals((current) => current.filter((_, i) => i !== index));
+        return true;
+      } catch (error) {
+        announce(apiErrorMessage(error));
+        return false;
+      }
+    },
+    [announce, goals, isAuthenticated, isAuthPreview],
+  );
+
+  const saveBudgetLimits = useCallback(
+    async (next: number[]): Promise<boolean> => {
+      if (!isAuthenticated || isAuthPreview) {
+        setLimits(next);
+        return true;
+      }
+      try {
+        const payload = categories
+          .map((category, i) => ({ category: category.name, limit: next[i] }))
+          .filter((item) => item.limit > 0);
+        const result = await authenticatedRequest((token) => api.financeData.replaceBudgets(token, payload));
+        setLimits(
+          categories.map((category) => {
+            const saved = result.limits.find((item) => item.category === category.name);
+            return Number(saved?.limit ?? 0);
+          }),
+        );
+        return true;
+      } catch (error) {
+        announce(apiErrorMessage(error));
+        return false;
+      }
+    },
+    [announce, isAuthenticated, isAuthPreview],
+  );
+
   const signIn = useCallback(
     async (input: LoginInput): Promise<void> => {
       await runAuthAction(async () => {
         const session = await api.login(input);
         await saveTokens(session);
         setAuthPreview(false);
-        setAuthStatus('authenticated');
-        const saved = await loadFinancialProfile();
+        // Both pieces are required: isAuthenticated checks authUser as well as
+        // authStatus. Setting only the status leaves the app looking logged out
+        // after a successful sign-in.
+        setAuthUser(session.user);
+        // A slow or failing profile fetch must never fail a valid sign-in:
+        // credentials succeeded, the session is already stored.
+        const saved = await loadFinancialProfile().catch(() => null);
         applySessionProfile(session.user, saved);
+        // Publish the authenticated state only once the profile is loaded, so
+        // the router never briefly sends a returning user to onboarding.
+        setAuthStatus('authenticated');
       });
     },
     [applySessionProfile, loadFinancialProfile, runAuthAction],
@@ -607,11 +888,12 @@ function useNemoStore() {
         const session = await api.register(input);
         await saveTokens(session);
         setAuthPreview(false);
-        setAuthStatus('authenticated');
+        setAuthUser(session.user);
         setFinancialProfile(null);
         resetFinancialDraft();
         setStep(0);
         applySessionProfile(session.user, null);
+        setAuthStatus('authenticated');
       });
     },
     [applySessionProfile, resetFinancialDraft, runAuthAction],
@@ -634,7 +916,9 @@ function useNemoStore() {
       setTx([]);
       setGoals([]);
       setLimits([]);
-      setPaid([]);
+      setCommitments([]);
+      setPaid({ month: '', names: [] });
+      financeLoadedForRef.current = null;
       setStep(0);
       setModal('');
       resetFinancialDraft();
@@ -720,14 +1004,32 @@ function useNemoStore() {
         setAuthStatus('unauthenticated');
         return;
       }
+
+      // A manual sign-in can replace stored tokens while restoration is still
+      // in flight. Guard every step so a stale request never clears or
+      // overwrites the newer session.
+      const originalRefreshToken = stored.refreshToken;
+      const stillCurrent = async () => {
+        const current = await readTokens();
+        return current?.refreshToken === originalRefreshToken;
+      };
+
       try {
         const user = await authenticatedRequest((token) => api.me(token));
+        if (!(await stillCurrent())) return;
         setAuthUser(user);
-        setAuthStatus('authenticated');
-        const saved = await loadFinancialProfile();
+        // Supplementary data must never invalidate otherwise valid credentials.
+        const saved = await loadFinancialProfile().catch(() => null);
+        if (!(await stillCurrent())) return;
         applySessionProfile(user, saved);
-      } catch {
-        await clearTokens();
+        setAuthStatus('authenticated');
+      } catch (error) {
+        const expired =
+          error instanceof SessionExpiredError ||
+          (error instanceof ApiRequestError && error.status === 401);
+        if (expired && (await stillCurrent())) await clearTokens();
+        // Offline/server failures keep the stored tokens so the next launch
+        // can retry restoration instead of permanently logging the user out.
         setAuthStatus('unauthenticated');
       }
     })();
@@ -769,8 +1071,12 @@ function useNemoStore() {
     toast,
     announce,
     upcoming,
-    paid,
-    setPaid,
+    commitments: commitmentsView,
+    paidNames,
+    addCommitment,
+    removeCommitment,
+    togglePaid,
+    monthKey,
     week,
     setWeek,
     view,
@@ -784,6 +1090,8 @@ function useNemoStore() {
     percent,
     sortedTx,
     displayTx,
+    monthTx,
+    monthSortedTx,
     firstGoal,
     visible,
     money,
@@ -813,6 +1121,12 @@ function useNemoStore() {
     clearChatError,
     loadConversations,
     openConversation,
+    loadFinanceData,
+    addTransactionRecord,
+    addGoalRecord,
+    recordGoalSavings,
+    removeGoalRecord,
+    saveBudgetLimits,
     startVoice,
     go,
     openModal,

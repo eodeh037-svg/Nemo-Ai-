@@ -31,7 +31,10 @@ export function refreshSession(): Promise<AuthSession | null> {
       await saveTokens(session);
       return session;
     } catch {
-      await clearTokens();
+      // A sign-in may have replaced the tokens while this refresh was failing;
+      // only clear them if they are still the ones we tried to rotate.
+      const current = await readTokens();
+      if (current?.refreshToken === stored.refreshToken) await clearTokens();
       return null;
     }
   })().finally(() => {

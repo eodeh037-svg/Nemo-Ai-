@@ -4,7 +4,6 @@ import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-n
 import { C, s } from '@/constants/design';
 import {
   advisors,
-  bills,
   categories,
   dateAt,
   localDate,
@@ -45,30 +44,34 @@ const titles: Record<string, string> = {
 };
 
 function AddTransactionForm({ close }: { close: () => void }) {
-  const { setTx, setPeriod, announce, currencySymbol } = useNemo();
+  const { setPeriod, announce, currencySymbol, addTransactionRecord } = useNemo();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(categories[0].name);
   const [date, setDate] = useState(dateAt(new Date().getDate()));
+  const [saving, setSaving] = useState(false);
   const lastDay = dateAt(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate());
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     if (!name.trim()) return announce('Enter a transaction name.');
     if (!(Number(amount) > 0)) return announce('Enter an amount greater than zero.');
     if (!date || date < dateAt(1) || date > lastDay) return announce('Choose a date in the current month.');
-    setTx((current) => [
-      ...current,
-      {
-        id: Date.now(),
+    setSaving(true);
+    try {
+      const saved = await addTransactionRecord({
         name: name.trim(),
         category,
         amount: Number(amount) * (category === 'Income' ? 1 : -1),
         date,
-      },
-    ]);
-    setPeriod(0);
-    close();
-    announce('Transaction added.');
+      });
+      if (!saved) return;
+      setPeriod(0);
+      close();
+      announce('Transaction added.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -89,30 +92,42 @@ function AddTransactionForm({ close }: { close: () => void }) {
       <Field label="Date">
         <DateInput value={date} onChange={setDate} />
       </Field>
-      <Button onPress={save}>Save transaction</Button>
+      <Button disabled={saving} onPress={() => void save()}>
+        {saving ? 'Saving…' : 'Save transaction'}
+      </Button>
     </View>
   );
 }
 
 function NewGoalForm({ close }: { close: () => void }) {
-  const { setGoals, announce, currencySymbol } = useNemo();
+  const { announce, currencySymbol, addGoalRecord } = useNemo();
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [saved, setSaved] = useState('0');
   const [date, setDate] = useState('');
+  const [saving, setSaving] = useState(false);
   const today = localDate(new Date());
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     if (!name.trim()) return announce('Enter a goal name.');
     if (!(Number(target) > 0)) return announce('Enter a target greater than zero.');
     if (!(Number(saved) >= 0)) return announce('Enter a saved amount of zero or more.');
     if (!date || date < today) return announce('Choose today or a later date.');
-    setGoals((current) => [
-      ...current,
-      { name: name.trim(), target: Number(target), saved: Number(saved), date },
-    ]);
-    close();
-    announce('Savings goal created.');
+    setSaving(true);
+    try {
+      const created = await addGoalRecord({
+        name: name.trim(),
+        target: Number(target),
+        saved: Number(saved),
+        date,
+      });
+      if (!created) return;
+      close();
+      announce('Savings goal created.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -129,26 +144,32 @@ function NewGoalForm({ close }: { close: () => void }) {
       <Field label="Target date">
         <DateInput value={date} onChange={setDate} placeholder="YYYY-MM-DD" />
       </Field>
-      <Button onPress={save}>Create goal</Button>
+      <Button disabled={saving} onPress={() => void save()}>
+        {saving ? 'Saving…' : 'Create goal'}
+      </Button>
     </View>
   );
 }
 
 function AddSavingsForm({ close }: { close: () => void }) {
-  const { goals, goalIndex, setGoals, setModal, announce, currencySymbol } = useNemo();
+  const { goals, goalIndex, setModal, announce, currencySymbol, recordGoalSavings } = useNemo();
   const [amount, setAmount] = useState('');
+  const [saving, setSaving] = useState(false);
   const goal = goals[goalIndex];
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     if (!(Number(amount) > 0)) return announce('Enter an amount greater than zero.');
     const reached = goal && goal.saved < goal.target && goal.saved + Number(amount) >= goal.target;
-    setGoals((current) =>
-      current.map((item, index) =>
-        index === goalIndex ? { ...item, saved: item.saved + Number(amount) } : item,
-      ),
-    );
-    setModal(reached ? 'milestone' : '');
-    announce(reached ? 'Savings milestone reached!' : 'Savings progress updated.');
+    setSaving(true);
+    try {
+      const recorded = await recordGoalSavings(goalIndex, Number(amount));
+      if (!recorded) return;
+      setModal(reached ? 'milestone' : '');
+      announce(reached ? 'Savings milestone reached!' : 'Savings progress updated.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -157,26 +178,36 @@ function AddSavingsForm({ close }: { close: () => void }) {
       <Field label={`Amount (${currencySymbol})`}>
         <Input value={amount} onChangeText={setAmount} keyboardType="numeric" />
       </Field>
-      <Button onPress={save}>Record savings</Button>
+      <Button disabled={saving} onPress={() => void save()}>
+        {saving ? 'Saving…' : 'Record savings'}
+      </Button>
     </View>
   );
 }
 
 function LimitsForm({ close }: { close: () => void }) {
-  const { limits, setLimits, announce, currencySymbol } = useNemo();
+  const { limits, announce, currencySymbol, saveBudgetLimits } = useNemo();
   const [values, setValues] = useState<Record<string, string>>(
-    Object.fromEntries(categories.map((category, i) => [category.name, String(limits[i])])),
+    Object.fromEntries(categories.map((category, i) => [category.name, String(limits[i] ?? 0)])),
   );
+  const [saving, setSaving] = useState(false);
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const next = categories.map((category) => Number(values[category.name]));
     if (next.some((value) => !Number.isFinite(value) || value < 0)) {
       announce('Enter a limit of zero or more for each category.');
       return;
     }
-    setLimits(next);
-    close();
-    announce('Budget limits saved.');
+    setSaving(true);
+    try {
+      const saved = await saveBudgetLimits(next);
+      if (!saved) return;
+      close();
+      announce('Budget limits saved.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -190,7 +221,9 @@ function LimitsForm({ close }: { close: () => void }) {
           />
         </Field>
       ))}
-      <Button onPress={save}>Save limits</Button>
+      <Button disabled={saving} onPress={() => void save()}>
+        {saving ? 'Saving…' : 'Save limits'}
+      </Button>
     </View>
   );
 }
@@ -254,6 +287,82 @@ function ProfileForm({ mode, close }: { mode: 'financial profile' | 'personal in
   );
 }
 
+function CommitmentsForm() {
+  const { commitments, addCommitment, removeCommitment, togglePaid, visible, announce, currencySymbol } =
+    useNemo();
+  const [name, setName] = useState('');
+  const [amount, setAmount] = useState('');
+  const [dueDay, setDueDay] = useState('1');
+
+  const save = () => {
+    if (!name.trim()) return announce('Enter a commitment name.');
+    if (!(Number(amount) > 0)) return announce('Enter an amount greater than zero.');
+    const day = Number(dueDay);
+    if (!Number.isInteger(day) || day < 1 || day > 31) return announce('Enter a due day between 1 and 31.');
+    addCommitment({ name: name.trim(), amount: Number(amount), dueDay: day });
+    setName('');
+    setAmount('');
+    setDueDay('1');
+    announce('Commitment added.');
+  };
+
+  return (
+    <View style={{ gap: 8 }}>
+      {commitments.length ? (
+        commitments.map((item) => (
+          <View
+            key={item.id}
+            style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 12, backgroundColor: C.paper, padding: 12 }}
+          >
+            <View style={{ flex: 1, minWidth: 120 }}>
+              <T size={14} weight={700}>{item.name}</T>
+              <T size={14} color={C.muted}>{prettyDate(item.date)} · {visible(item.amount)}</T>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  togglePaid(item.name);
+                  announce('Commitment status updated.');
+                }}
+              >
+                {item.isPaid ? 'Paid · undo' : 'Mark as paid'}
+              </Button>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${item.name}`}
+                onPress={() => {
+                  removeCommitment(item.id);
+                  announce('Commitment removed.');
+                }}
+                style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: C.paper }}
+              >
+                <Icon name="close" size={14} color={C.muted} />
+              </Pressable>
+            </View>
+          </View>
+        ))
+      ) : (
+        <T size={14} color={C.muted}>No commitments yet. Add your recurring bills below.</T>
+      )}
+
+      <Field label="Commitment name">
+        <Input value={name} onChangeText={setName} placeholder="e.g. Internet subscription" />
+      </Field>
+      <Field label={`Amount (${currencySymbol})`}>
+        <Input value={amount} onChangeText={setAmount} keyboardType="numeric" />
+      </Field>
+      <Field label="Due day of the month (1-31)">
+        <Input value={dueDay} onChangeText={setDueDay} keyboardType="numeric" />
+      </Field>
+      <Button onPress={save}>Add commitment</Button>
+      <T size={14} color={C.muted}>
+        This updates reminders only; no payment is made. Paid marks reset at the start of each month.
+      </T>
+    </View>
+  );
+}
+
 export function GlobalSheet() {
   const {
     modal,
@@ -261,8 +370,6 @@ export function GlobalSheet() {
     detail,
     visible,
     upcoming,
-    paid,
-    setPaid,
     announce,
     advisor,
     settings,
@@ -324,34 +431,7 @@ export function GlobalSheet() {
         </View>
       );
     }
-    if (modal === 'bills') {
-      return (
-        <View style={{ gap: 8 }}>
-          {bills.map((bill) => (
-            <View key={bill.name} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 12, backgroundColor: C.paper, padding: 12 }}>
-              <View>
-                <T size={14} weight={700}>{bill.name}</T>
-                <T size={14} color={C.muted}>{prettyDate(bill.date)} · {visible(bill.amount)}</T>
-              </View>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setPaid((current) =>
-                    current.includes(bill.name)
-                      ? current.filter((name) => name !== bill.name)
-                      : [...current, bill.name],
-                  );
-                  announce('Bill status updated.');
-                }}
-              >
-                {paid.includes(bill.name) ? 'Paid · undo' : 'Mark as paid'}
-              </Button>
-            </View>
-          ))}
-          <T size={14} color={C.muted}>This updates the reminder only; no payment is made.</T>
-        </View>
-      );
-    }
+    if (modal === 'bills') return <CommitmentsForm />;
     if (modal === 'limits') return <LimitsForm close={closeModal} />;
     if (modal === 'notifications') {
       return (
@@ -360,9 +440,11 @@ export function GlobalSheet() {
           <View style={{ flex: 1 }}>
             <T size={14} weight={700}>{upcoming.length ? 'Upcoming commitments' : 'You’re all caught up'}</T>
             <T size={14} color={C.muted}>
-              {upcoming.length ? `${upcoming.length} bills are on your monthly plan.` : 'No unpaid bills in your demo plan.'}
+              {upcoming.length
+                ? `${upcoming.length} commitment${upcoming.length === 1 ? ' is' : 's are'} left this month.`
+                : 'No unpaid commitments this month.'}
             </T>
-            {upcoming.length > 0 ? <LinkButton onPress={() => setModal('bills')}>Review bills</LinkButton> : null}
+            <LinkButton onPress={() => setModal('bills')}>Manage commitments</LinkButton>
           </View>
         </View>
       );
@@ -373,7 +455,7 @@ export function GlobalSheet() {
         <View style={{ gap: 12 }}>
           <T size={14} weight={700}>{person.name}</T>
           <T size={14} color={C.muted}>{person.bio}</T>
-          <T size={14} color={C.muted}>Sample listing. Contact details and booking aren’t available in this demo.</T>
+          <T size={14} color={C.muted}>Sample listing. Contact details and booking aren’t available.</T>
           <Button variant="secondary" onPress={closeModal}>Back to advisors</Button>
         </View>
       );
@@ -411,7 +493,7 @@ export function GlobalSheet() {
       return (
         <View style={{ gap: 12 }}>
           <T size={14} color={C.muted}>
-            You’ll be returned to the welcome screen and asked to sign in again. Your saved financial profile stays on the server; only this device’s session and demo data are cleared.
+            You’ll be returned to the welcome screen and asked to sign in again. Your saved data stays on the server; only this device’s session is cleared.
           </T>
           <Button
             disabled={authBusy}
@@ -432,7 +514,7 @@ export function GlobalSheet() {
           <T size={14} color={C.muted}>
             {isAuthenticated && !isAuthPreview
               ? `Signed in as ${authUser?.email ?? 'your account'}. Signing out keeps your saved financial profile.`
-              : 'You’re using a demo session. You can explore the welcome, sign-in, and recovery screens without creating an account.'}
+              : 'You’re using a preview session. You can explore the welcome and sign-in screens without creating an account.'}
           </T>
           {isAuthPreview ? (
             <Button onPress={() => go('Home')}>Back to dashboard</Button>

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-
 import { AuthCard } from '@/components/AuthCard';
 import { Button, Field, Input, LinkButton, T } from '@/components/ui';
 import { C } from '@/constants/design';
@@ -27,7 +26,6 @@ export default function CreateAccountScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-
   const submit = async () => {
     if (authBusy) return;
 
@@ -59,6 +57,7 @@ export default function CreateAccountScreen() {
     }
 
     try {
+      // AuthGate routes new users to onboarding once the session is active.
       await register({ name: cleanName, email: cleanEmail, password });
     } catch (submitError) {
       setError(apiErrorMessage(submitError));
@@ -74,7 +73,7 @@ export default function CreateAccountScreen() {
           Create account
         </T>
         <T size={14} color={C.muted} style={{ marginTop: 12, marginBottom: 12 }}>
-          Demo only. No account is created and no email is sent. Use sample credentials.
+          Create your free account to start tracking your finances with Nemo.
         </T>
         <View style={{ gap: 12 }}>
           <Field label="Full name">

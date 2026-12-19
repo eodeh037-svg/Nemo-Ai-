@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-
 import { AuthCard } from '@/components/AuthCard';
 import { Button, Field, Input, LinkButton, T } from '@/components/ui';
 import { C } from '@/constants/design';
@@ -22,7 +21,6 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-
   const submit = async () => {
     if (authBusy) return;
 
@@ -40,11 +38,12 @@ export default function SignInScreen() {
 
     if (isAuthPreview) {
       go('Home');
-      announce('You’re viewing the demo dashboard.');
+      announce('You’re exploring Nemo. Create an account to save your progress.');
       return;
     }
 
     try {
+      // AuthGate is the single source of truth for post-auth routing.
       await signIn({ email: email.trim(), password });
     } catch (submitError) {
       setError(apiErrorMessage(submitError));
@@ -60,7 +59,7 @@ export default function SignInScreen() {
           Sign in
         </T>
         <T size={14} color={C.muted} style={{ marginTop: 12, marginBottom: 12 }}>
-          Demo only. No account is created and no email is sent. Use sample credentials.
+          Welcome back! Sign in to continue managing your finances with Nemo.
         </T>
         <View style={{ gap: 12 }}>
           <Field label="Email">

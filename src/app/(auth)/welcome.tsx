@@ -34,7 +34,7 @@ export default function WelcomeScreen() {
           Get started
         </Button>
         <Button variant="secondary" style={{ width: '100%', marginTop: 8 }} onPress={() => go('Sign in')}>
-          Sign in to the demo
+          Sign in
         </Button>
       </View>
     </AuthCard>

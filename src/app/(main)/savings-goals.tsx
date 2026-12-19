@@ -14,7 +14,7 @@ const longDate = (date: string) =>
   });
 
 export default function SavingsGoalsScreen() {
-  const { goals, goalIndex, setGoalIndex, setGoals, openModal, visible, profile, announce } = useNemo();
+  const { goals, goalIndex, setGoalIndex, removeGoalRecord, openModal, visible, profile, announce } = useNemo();
   const { width } = useWindowDimensions();
   const twoCols = width >= 768;
   const totalSaved = goals.reduce((sum, goal) => sum + goal.saved, 0);
@@ -100,9 +100,11 @@ export default function SavingsGoalsScreen() {
                     variant="secondary"
                     style={{ flexGrow: 1, minWidth: 140 }}
                     onPress={() => {
-                      setGoalIndex(index);
-                      setGoals((current) => current.filter((_, i) => i !== index));
-                      announce('Savings goal removed.');
+                      void removeGoalRecord(index).then((removed) => {
+                        if (!removed) return;
+                        setGoalIndex(0);
+                        announce('Savings goal removed.');
+                      });
                     }}
                   >
                     Remove
@@ -126,7 +128,7 @@ export default function SavingsGoalsScreen() {
         <View style={{ flex: 1 }}>
           <T size={14} weight={700}>Small amounts count</T>
           <T size={14} color={C.muted} style={{ marginTop: 4 }}>
-            Log what you set aside. Nemo keeps the numbers in this demo consistent across your dashboard and insights.
+            Log what you set aside. Nemo keeps your numbers consistent across your dashboard and insights.
           </T>
         </View>
       </View>

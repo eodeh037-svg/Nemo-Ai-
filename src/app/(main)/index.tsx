@@ -26,14 +26,14 @@ export default function DashboardScreen() {
     setPeriod,
     setSlice,
     setWeek,
-    sortedTx,
-    isCurrent,
+    monthSortedTx,
     categoryTotals,
     slice,
   } = useNemo();
   const { width } = useWindowDimensions();
   const desktop = width >= 768;
   const heroSize = Math.min(55.2, Math.max(34.4, width * 0.05));
+  const monthOptions = Array.from({ length: 12 }, (_, offset) => monthName(offset));
 
   const monthPicker = (
     <View style={[s.secondary, { position: 'relative', minWidth: 168, paddingRight: 8 }]}>
@@ -41,7 +41,7 @@ export default function DashboardScreen() {
       <View style={{ minWidth: 130 }}>
         <Select
           value={String(period)}
-          options={[monthName(), monthName(1)]}
+          options={monthOptions}
           onChange={(value) => {
             setPeriod(Number(value));
             setSlice(-1);
@@ -220,7 +220,11 @@ export default function DashboardScreen() {
             <T display size={19} weight={800} letterSpacing={-0.665}>Recent transactions</T>
             <LinkButton onPress={() => go('Activity')}>View activity</LinkButton>
           </View>
-          {isCurrent ? <TransactionRows items={sortedTx.slice(0, 3)} /> : <T size={14} color={C.muted}>Previous month shows aggregate demo totals only.</T>}
+          {monthSortedTx.length ? (
+            <TransactionRows items={monthSortedTx.slice(0, 3)} />
+          ) : (
+            <T size={14} color={C.muted}>No transactions for this month.</T>
+          )}
         </View>
         <View style={[s.panel, { flex: desktop ? 1 : undefined, padding: 16 }]}>
           <View style={{ marginBottom: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 4 }}>

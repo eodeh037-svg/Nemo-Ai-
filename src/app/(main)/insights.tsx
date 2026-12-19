@@ -1,7 +1,7 @@
 import { View, useWindowDimensions } from 'react-native';
 
 import { C, s } from '@/constants/design';
-import { monthName } from '@/constants/data';
+import { monthName, txInMonth } from '@/constants/data';
 import { Icon } from '@/components/Icon';
 import { Nemo } from '@/components/Nemo';
 import { BreakdownSection, CashFlowSection } from '@/components/charts';
@@ -13,8 +13,7 @@ export default function InsightsScreen() {
   const {
     isCurrent,
     tx,
-    profile,
-    income,
+    monthTx,
     spent,
     categoryTotals,
     slice,
@@ -31,27 +30,28 @@ export default function InsightsScreen() {
   const { width } = useWindowDimensions();
   const twoCols = width >= 1024;
   const smallCols = width >= 640;
+  const monthOptions = Array.from({ length: 12 }, (_, offset) => monthName(offset));
 
-  const weekly = isCurrent
-    ? Array.from({ length: 4 }, (_, i) =>
-        tx
-          .filter((item) => Math.min(3, Math.floor((Number(item.date.slice(-2)) - 1) / 7)) === i)
-          .reduce<[number, number]>(
-            ([inc, exp], item) => [inc + Math.max(0, item.amount), exp + Math.max(0, -item.amount)],
-            [0, 0],
-          ),
-      )
-    : [0.17, 0.28, 0.24, 0.31].map((value) => [Math.round((income ?? 0) * value), Math.round(spent * value)] as [number, number]);
+  const weekly = Array.from({ length: 4 }, (_, i) =>
+    monthTx
+      .filter((item) => Math.min(3, Math.floor((Number(item.date.slice(-2)) - 1) / 7)) === i)
+      .reduce<[number, number]>(
+        ([inc, exp], item) => [inc + Math.max(0, item.amount), exp + Math.max(0, -item.amount)],
+        [0, 0],
+      ),
+  );
 
-  const currentIncome = (profile?.income ?? 0) + tx.filter((item) => item.amount > 0 && item.id !== 3).reduce((sum, item) => sum + item.amount, 0);
-  const currentExpenses = tx.filter((item) => item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
-  const previousExpenses = isCurrent && tx.length > 0
-    ? tx.filter((item) => {
-        const itemMonth = Number(item.date.slice(-2));
-        const currentMonth = period;
-        return itemMonth !== currentMonth;
-      }).reduce((sum, item) => sum + Math.max(0, -item.amount), 0)
-    : null;
+  const previousMonthTx = txInMonth(tx, period + 1);
+  const totalIncome = (items: typeof tx) =>
+    items.filter((item) => item.amount > 0).reduce((sum, item) => sum + item.amount, 0);
+  const totalExpenses = (items: typeof tx) =>
+    items.filter((item) => item.amount < 0).reduce((sum, item) => sum - item.amount, 0);
+
+  const currentIncome = totalIncome(monthTx);
+  const currentExpenses = totalExpenses(monthTx);
+  const previousIncome = totalIncome(previousMonthTx);
+  const previousExpenses = totalExpenses(previousMonthTx);
+  const hasPrevious = previousMonthTx.length > 0;
 
   const picker = (
     <View style={[s.secondary, { position: 'relative', paddingHorizontal: 12 }]}>
@@ -59,7 +59,7 @@ export default function InsightsScreen() {
       <View style={{ minWidth: 130 }}>
         <Select
           value={String(period)}
-          options={[monthName(), monthName(1)]}
+          options={monthOptions}
           onChange={(value) => {
             setPeriod(Number(value));
             setSlice(-1);
@@ -96,18 +96,18 @@ export default function InsightsScreen() {
 
       <View style={{ flexDirection: smallCols ? 'row' : 'column', gap: 16 }}>
         <View style={[s.panel, { flex: 1, padding: 20 }]}>
-          <SectionTitle title="Monthly comparison" subtitle={`${monthName(0)} vs ${monthName(1)}`} />
+          <SectionTitle title="Monthly comparison" subtitle={`${monthName(period)} vs ${monthName(period + 1)}`} />
           <T size={14} color={C.muted}>
-            Current income: <T size={14} weight={700}>{visible(currentIncome ?? 0)}</T>
+            Current income: <T size={14} weight={700}>{visible(currentIncome)}</T>
           </T>
           <T size={14} color={C.muted} style={{ marginTop: 8 }}>
-            Previous: <T size={14} weight={700}>{visible(income ?? 280000)}</T>
+            Previous: <T size={14} weight={700}>{hasPrevious ? visible(previousIncome) : 'Previous month data unavailable'}</T>
           </T>
           <T size={14} color={C.muted} style={{ marginTop: 12 }}>
             Current expenses: <T size={14} weight={700}>{visible(currentExpenses)}</T>
           </T>
           <T size={14} color={C.muted} style={{ marginTop: 8 }}>
-            Previous: <T size={14} weight={700}>{previousExpenses !== null ? visible(previousExpenses) : 'Previous month data unavailable'}</T>
+            Previous: <T size={14} weight={700}>{hasPrevious ? visible(previousExpenses) : 'Previous month data unavailable'}</T>
           </T>
         </View>
         <View style={[s.panel, { flex: 1, padding: 20 }]}>

@@ -1,3 +1,5 @@
+import { isValidObjectId } from 'mongoose';
+
 import { ApiError } from '../../utils/ApiError.js';
 import { FinanceTransaction } from './financeTransaction.model.js';
 import { SavingsGoal } from './savingsGoal.model.js';
@@ -36,10 +38,24 @@ export async function createGoal(userId: string, name: string, target: number, s
   return goal;
 }
 
+export async function deleteGoal(userId: string, goalId: string) {
+  if (!isValidObjectId(goalId)) throw new ApiError(400, 'Invalid goal id.');
+  const result = await SavingsGoal.deleteOne({ _id: goalId, userId });
+  if (result.deletedCount === 0) throw new ApiError(404, 'Goal not found.');
+  return { id: goalId };
+}
+
 export async function addGoalSavings(userId: string, goalId: string, amount: number) {
+  if (!isValidObjectId(goalId)) throw new ApiError(400, 'Invalid goal id.');
   const validatedAmount = Math.max(0, amount);
-  await SavingsGoal.findByIdAndUpdate(goalId, { $inc: { saved: validatedAmount } }, { new: true });
-  return SavingsGoal.findById(goalId).lean();
+  // Ownership is part of the query: a guessed id must never touch another user's goal.
+  const goal = await SavingsGoal.findOneAndUpdate(
+    { _id: goalId, userId },
+    { $inc: { saved: validatedAmount } },
+    { returnDocument: 'after' },
+  ).lean();
+  if (!goal) throw new ApiError(404, 'Goal not found.');
+  return goal;
 }
 
 export async function replaceBudgets(userId: string, limits: { category: string; limit: number }[]) {
@@ -69,7 +85,12 @@ export async function listBudgets(userId: string) {
 }
 
 export async function updateBillPaid(userId: string, billId: string, paid: boolean) {
-  const result = await Bill.findByIdAndUpdate(billId, { paid }, { new: true, lean: true });
+  if (!isValidObjectId(billId)) throw new ApiError(400, 'Invalid bill id.');
+  const result = await Bill.findOneAndUpdate(
+    { _id: billId, userId },
+    { paid },
+    { returnDocument: 'after' },
+  ).lean();
   if (!result) {
     throw new ApiError(404, 'Bill not found.');
   }

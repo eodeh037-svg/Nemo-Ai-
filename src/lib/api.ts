@@ -378,6 +378,13 @@ export const api = {
       return unwrapData(response);
     },
 
+    deleteGoal: async (accessToken: string, goalId: string) => {
+      await requestJson<ApiEnvelope<unknown>>(
+        `/api/finance-data/goals/${encodeURIComponent(goalId)}`,
+        { method: 'DELETE', token: accessToken },
+      );
+    },
+
     addGoalSavings: async (accessToken: string, goalId: string, amount: number) => {
       const response = await requestJson<ApiEnvelope<{
         id: string;
@@ -405,7 +412,7 @@ export const api = {
 
     listBudgets: async (accessToken: string) => {
       const response = await requestJson<ApiEnvelope<{
-        budgets: { category: string; limit: number }[];
+        budgets: Record<string, number>;
       }>>('/api/finance-data/budgets', {
         method: 'GET',
         token: accessToken,

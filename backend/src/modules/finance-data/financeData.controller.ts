@@ -6,11 +6,19 @@ import {
   createTransaction,
   getGoals,
   createGoal,
+  deleteGoal,
   addGoalSavings,
   replaceBudgets,
   listBudgets,
   updateBillPaid,
 } from './financeData.service.js';
+import {
+  parseAddSavings,
+  parseCreateGoal,
+  parseCreateTransaction,
+  parseReplaceBudgets,
+  parseUpdateBill,
+} from './validation.js';
 
 type AuthenticatedRequest = Request & { user?: { id?: string } };
 
@@ -33,15 +41,17 @@ export const listTransactionsHandler = asyncHandler(async (req: Request, res: Re
 
 export const createTransactionHandler = asyncHandler(async (req: Request, res: Response) => {
   const userId = authenticatedUserId(req);
-  // Safely extract params, handling Express typing
-  const params = req.params as { goalId?: string };
-  const body = req.body as { amount?: number; targetDate?: string; name?: string; saved?: number };
-  const goalId = (params.goalId || '') as string;
-  const amount = body.amount !== undefined ? Number(body.amount) : 0;
-  const goal = await addGoalSavings(userId, goalId, amount);
-  res.status(200).json({
+  const input = parseCreateTransaction(req.body);
+  const transaction = await createTransaction(
+    userId,
+    input.name,
+    input.category,
+    input.amount,
+    input.date.toISOString().slice(0, 10),
+  );
+  res.status(201).json({
     success: true,
-    data: { goal },
+    data: transaction,
   });
 });
 
@@ -56,36 +66,44 @@ export const listGoalsHandler = asyncHandler(async (req: Request, res: Response)
 
 export const createGoalHandler = asyncHandler(async (req: Request, res: Response) => {
   const userId = authenticatedUserId(req);
-  const body = req.body as {
-    name: string;
-    target?: number;
-    saved?: number;
-    targetDate: string;
-  };
-  const goal = await createGoal(userId, body.name, body.target ? Number(body.target) : 0, body.saved ? Number(body.saved) : 0, body.targetDate);
+  const input = parseCreateGoal(req.body);
+  const goal = await createGoal(
+    userId,
+    input.name,
+    input.target,
+    input.saved,
+    input.targetDate.toISOString().slice(0, 10),
+  );
   res.status(201).json({
     success: true,
-    data: { goal },
+    data: goal,
   });
+});
+
+export const deleteGoalHandler = asyncHandler(async (req: Request, res: Response) => {
+  const userId = authenticatedUserId(req);
+  const params = req.params as { goalId?: string };
+  const goalId = (params.goalId || '') as string;
+  const result = await deleteGoal(userId, goalId);
+  res.status(200).json({ success: true, data: result });
 });
 
 export const addGoalSavingsHandler = asyncHandler(async (req: Request, res: Response) => {
   const userId = authenticatedUserId(req);
   const params = req.params as { goalId?: string };
   const goalId = (params.goalId || '') as string;
-  const body = req.body as { amount?: number };
-  const amount = body.amount !== undefined ? Number(body.amount) : 0;
+  const { amount } = parseAddSavings(req.body);
   const goal = await addGoalSavings(userId, goalId, amount);
   res.status(200).json({
     success: true,
-    data: { goal },
+    data: goal,
   });
 });
 
 export const replaceBudgetsHandler = asyncHandler(async (req: Request, res: Response) => {
   const userId = authenticatedUserId(req);
-  const body = req.body as { limits: { category: string; limit: number }[] };
-  const result = await replaceBudgets(userId, body.limits);
+  const { limits } = parseReplaceBudgets(req.body);
+  const result = await replaceBudgets(userId, limits);
   res.status(200).json({
     success: true,
     data: { limits: result },
@@ -105,8 +123,8 @@ export const updateBillPaidHandler = asyncHandler(async (req: Request, res: Resp
   const userId = authenticatedUserId(req);
   const params = req.params as { billId?: string };
   const billId = (params.billId || '') as string;
-  const body = req.body as { paid: boolean };
-  const bill = await updateBillPaid(userId, billId, body.paid);
+  const { paid } = parseUpdateBill(req.body);
+  const bill = await updateBillPaid(userId, billId, paid);
   res.status(200).json({
     success: true,
     data: { bill },

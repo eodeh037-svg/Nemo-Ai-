@@ -34,7 +34,8 @@ export default function DashboardScreen() {
   const { width } = useWindowDimensions();
   const desktop = width >= 768;
   const heroSize = Math.min(55.2, Math.max(34.4, width * 0.05));
-  const monthOptions = Array.from({ length: 12 }, (_, offset) => monthName(offset));
+  // Show only the current month; monthName() is date-based so it rolls over automatically.
+  const monthOptions = [monthName(0)];
 
   const monthPicker = (
     <View style={[s.secondary, { position: 'relative', minWidth: 168, paddingRight: 8 }]}>

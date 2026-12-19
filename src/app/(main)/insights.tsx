@@ -31,7 +31,8 @@ export default function InsightsScreen() {
   const { width } = useWindowDimensions();
   const twoCols = width >= 1024;
   const smallCols = width >= 640;
-  const monthOptions = Array.from({ length: 12 }, (_, offset) => monthName(offset));
+  // Show only the current month; monthName() is date-based so it rolls over automatically.
+  const monthOptions = [monthName(0)];
 
   const weekly = Array.from({ length: 4 }, (_, i) =>
     monthTx

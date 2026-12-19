@@ -48,8 +48,9 @@ export const register = async (input: RegisterInput): Promise<AuthSession> => {
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
 
-  if (await User.exists({ email })) throw duplicateEmail();
-
+  // Hash before the write so duplicate attempts take the same work as real ones
+  // (no email-existence timing oracle). The unique email index is the source of
+  // truth; duplicate-key errors are mapped to the same 409 response.
   const passwordHash = await hashPassword(input.password);
 
   let user: UserDocument;
@@ -60,7 +61,14 @@ export const register = async (input: RegisterInput): Promise<AuthSession> => {
     throw error;
   }
 
-  return issueSession(user);
+  try {
+    return await issueSession(user);
+  } catch (error) {
+    // If session issuance fails after the user row was created, remove the orphan
+    // account so the same registration can be retried without a false "duplicate".
+    await User.deleteOne({ _id: user._id }).catch(() => undefined);
+    throw error;
+  }
 };
 
 export const login = async (input: LoginInput): Promise<AuthSession> => {

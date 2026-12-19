@@ -273,6 +273,32 @@ test('protects /me and validates access token issuer, audience, algorithm, type 
   assert.equal(expired.status, 401);
 });
 
+test('does not leave an orphan account when session issuance fails during registration', async () => {
+  const originalCreate = RefreshToken.create.bind(RefreshToken);
+  (RefreshToken as unknown as { create: (...args: unknown[]) => unknown }).create = async () => {
+    throw new Error('temporary refresh-token failure');
+  };
+
+  const email = `rollback-${randomUUID()}@example.com`;
+  try {
+    const result = await request('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Rollback Test', email, password: 'Password123!' },
+    });
+    assert.equal(result.status, 500);
+    assert.equal(await User.exists({ email }), null);
+  } finally {
+    (RefreshToken as unknown as { create: typeof originalCreate }).create = originalCreate;
+  }
+
+  // The same registration can be retried after the transient failure.
+  const retry = await request('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Rollback Test', email, password: 'Password123!' },
+  });
+  assert.equal(retry.status, 201, JSON.stringify(retry.body));
+});
+
 test('keeps the health endpoint available and returns JSON 404s', async () => {
   const health = await request('/api/health');
   assert.equal(health.status, 200);

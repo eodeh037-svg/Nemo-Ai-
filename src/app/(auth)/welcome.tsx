@@ -22,19 +22,20 @@ export default function WelcomeScreen() {
             justifyContent: 'center',
           }}
         >
-          <Nemo size={192} />
+          <Nemo mood="helping" size={192} />
         </View>
-        <T display size={30} weight={800} style={{ marginTop: 24 }}>
-          Meet Nemo AI
+        <T display size={30} weight={800} style={{ marginTop: 24, textAlign: 'center' }}>
+          Let’s set you up
         </T>
-        <T size={16} color={C.muted} style={{ marginTop: 8 }}>
-          Your Smart Financial Companion.
+        <T size={16} color={C.muted} style={{ marginTop: 10, textAlign: 'center', lineHeight: 22 }}>
+          Create your account and answer a few quick questions so Nemo can personalize your budget,
+          savings, and insights from day one.
         </T>
         <Button style={{ width: '100%', marginTop: 24 }} onPress={() => router.push('/create-account')}>
           Get started
         </Button>
         <Button variant="secondary" style={{ width: '100%', marginTop: 8 }} onPress={() => router.push('/sign-in')}>
-          Sign in
+          I already have an account
         </Button>
       </View>
     </AuthCard>

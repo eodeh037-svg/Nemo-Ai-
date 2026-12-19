@@ -1,4 +1,5 @@
 import { View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { C, s } from '@/constants/design';
 import { monthName, txInMonth } from '@/constants/data';
@@ -25,8 +26,8 @@ export default function InsightsScreen() {
     visible,
     firstGoal,
     savings,
-    go,
   } = useNemo();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const twoCols = width >= 1024;
   const smallCols = width >= 640;
@@ -89,7 +90,7 @@ export default function InsightsScreen() {
             slice={slice}
             setSlice={setSlice}
             visible={visible}
-            onDetails={() => go('Activity')}
+            onDetails={() => router.push('/activity')}
           />
         </View>
       </View>
@@ -117,7 +118,7 @@ export default function InsightsScreen() {
               ? `At ${visible(savings)} per month, ${firstGoal.name.toLowerCase()} could reach its target in ${Math.ceil(Math.max(0, firstGoal.target - firstGoal.saved) / savings)} months.`
               : 'Set a monthly savings amount and a goal to see a projection.'}
           </T>
-          <LinkButton onPress={() => go('Savings goals')}>Explore savings goals</LinkButton>
+          <LinkButton onPress={() => router.push('/savings-goals')}>Explore savings goals</LinkButton>
         </View>
       </View>
 
@@ -126,7 +127,7 @@ export default function InsightsScreen() {
         <View style={{ flex: 1 }}>
           <T size={14} weight={700}>One small move</T>
           <T size={14} color={C.muted}>Review flexible spending before adjusting your savings plan.</T>
-          <LinkButton onPress={() => go('Nemo AI')}>Ask Nemo for ideas</LinkButton>
+          <LinkButton onPress={() => router.push('/nemo-ai')}>Ask Nemo for ideas</LinkButton>
         </View>
       </View>
     </View>

@@ -1,13 +1,13 @@
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { AuthCard } from '@/components/AuthCard';
 import { Nemo } from '@/components/Nemo';
 import { Button, T } from '@/components/ui';
 import { C } from '@/constants/design';
-import { useNemo } from '@/context/NemoContext';
 
 export default function WelcomeScreen() {
-  const { go } = useNemo();
+  const router = useRouter();
 
   return (
     <AuthCard>
@@ -30,10 +30,10 @@ export default function WelcomeScreen() {
         <T size={16} color={C.muted} style={{ marginTop: 8 }}>
           Your Smart Financial Companion.
         </T>
-        <Button style={{ width: '100%', marginTop: 24 }} onPress={() => go('Create account')}>
+        <Button style={{ width: '100%', marginTop: 24 }} onPress={() => router.push('/create-account')}>
           Get started
         </Button>
-        <Button variant="secondary" style={{ width: '100%', marginTop: 8 }} onPress={() => go('Sign in')}>
+        <Button variant="secondary" style={{ width: '100%', marginTop: 8 }} onPress={() => router.push('/sign-in')}>
           Sign in
         </Button>
       </View>

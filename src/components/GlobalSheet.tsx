@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { C, s } from '@/constants/design';
 import {
@@ -377,7 +378,7 @@ export function GlobalSheet() {
     hidden,
     setHidden,
     setModal,
-    go,
+    setAuthPreview,
     isAuthenticated,
     isAuthPreview,
     authUser,
@@ -394,6 +395,7 @@ export function GlobalSheet() {
     startNewConversation,
     deleteChatConversation,
   } = useNemo();
+  const router = useRouter();
   const { width, height } = useWindowDimensions();
   const isMobile = width < 640;
   const title = titles[modal] ?? modal.replace(/^./, (character) => character.toUpperCase());
@@ -517,10 +519,17 @@ export function GlobalSheet() {
               : 'You’re using a preview session. You can explore the welcome and sign-in screens without creating an account.'}
           </T>
           {isAuthPreview ? (
-            <Button onPress={() => go('Home')}>Back to dashboard</Button>
+            <Button
+              onPress={() => {
+                setAuthPreview(false);
+                router.push('/');
+              }}
+            >
+              Back to dashboard
+            </Button>
           ) : (
             <>
-              <Button onPress={() => startAuthPreview('Splash')}>Preview welcome flow</Button>
+              <Button onPress={() => startAuthPreview('/splash')}>Preview welcome flow</Button>
               {isAuthenticated ? (
                 <Button variant="secondary" onPress={() => setModal('confirm sign out')}>
                   Sign out

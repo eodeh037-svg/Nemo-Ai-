@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { AuthCard } from '@/components/AuthCard';
 import { Button, Field, Input, LinkButton, T } from '@/components/ui';
 import { C } from '@/constants/design';
@@ -11,7 +12,6 @@ const emailLooksValid = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val
 
 export default function CreateAccountScreen() {
   const {
-    go,
     announce,
     setDraft,
     setStep,
@@ -22,6 +22,7 @@ export default function CreateAccountScreen() {
     register,
     resetFinancialDraft,
   } = useNemo();
+  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,7 +53,7 @@ export default function CreateAccountScreen() {
       setDraft({ ...baseProfile, name: cleanName, email: cleanEmail });
       resetFinancialDraft();
       setStep(0);
-      go('Onboarding');
+      router.push('/onboarding');
       return;
     }
 
@@ -124,7 +125,7 @@ export default function CreateAccountScreen() {
           </Button>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
-          <LinkButton onPress={() => go('Sign in')}>Back to sign in</LinkButton>
+          <LinkButton onPress={() => router.push('/sign-in')}>Back to sign in</LinkButton>
         </View>
       </View>
     </AuthCard>

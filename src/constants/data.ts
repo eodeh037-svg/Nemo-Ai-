@@ -114,13 +114,13 @@ export const nav = [
   { label: 'Nemo AI', icon: 'spark', route: '/nemo-ai' },
   { label: 'Activity', icon: 'activity', route: '/activity' },
   { label: 'Profile', icon: 'user', route: '/profile' },
-];
+] as const;
 
 export const plans = [
   { label: 'Budget', icon: 'wallet', route: '/budget' },
   { label: 'Savings goals', icon: 'target', route: '/savings-goals' },
   { label: 'Find an advisor', icon: 'people', route: '/advisors' },
-];
+] as const;
 
 export const advisors = [
   {
@@ -171,10 +171,6 @@ export const routeToView: Record<string, string> = {
   '/create-account': 'Create account',
   '/onboarding': 'Onboarding',
 };
-
-export const viewToRoute: Record<string, string> = Object.fromEntries(
-  Object.entries(routeToView).map(([route, view]) => [view, route]),
-);
 
 export const mainRoutes = new Set([
   '/',

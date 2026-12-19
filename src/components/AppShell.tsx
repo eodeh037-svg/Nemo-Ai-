@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { C } from '@/constants/design';
@@ -12,21 +13,26 @@ import { useNemo } from '@/context/NemoContext';
 export function AppShell({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { go, view, unread, setUnread, openModal, profile, toast, isAuthPreview } = useNemo();
+  const { view, unread, setUnread, openModal, profile, toast, isAuthPreview, setAuthPreview } = useNemo();
+  const router = useRouter();
+  const goHome = () => {
+    setAuthPreview(false);
+    router.push('/');
+  };
   const desktop = Platform.OS === 'web' && width >= 1024;
   const profileName = profile?.name ?? 'Guest';
   const wide = width >= 1280;
   const sidebarWidth = wide ? 242 : 226;
   const horizontal = width >= 1280 ? 32 : width >= 640 ? 28 : 16;
 
-  const desktopNavButton = (item: { label: string; icon: string; route: string }) => {
+  const desktopNavButton = (item: (typeof nav)[number] | (typeof plans)[number]) => {
     const active = view === item.label;
     return (
       <Pressable
         key={item.label}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        onPress={() => go(item.label)}
+        onPress={() => router.push(item.route)}
         style={({ hovered, pressed }: any) => [
           {
             minHeight: 44,
@@ -67,14 +73,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   };
 
-  const mobileNavButton = (item: { label: string; icon: string; route: string }) => {
+  const mobileNavButton = (item: (typeof nav)[number] | (typeof plans)[number]) => {
     const active = view === item.label;
     return (
       <Pressable
         key={item.label}
         accessibilityRole="button"
         accessibilityState={{ selected: active }}
-        onPress={() => go(item.label)}
+        onPress={() => router.push(item.route)}
         style={({ pressed }: any) => [
           { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 8 },
           pressed && { opacity: 0.7 },
@@ -129,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             paddingBottom: 24,
           }}
         >
-          <Brand onPress={() => go('Home')} style={{ marginBottom: 40, paddingHorizontal: 8, gap: 10 }} />
+          <Brand onPress={goHome} style={{ marginBottom: 40, paddingHorizontal: 8, gap: 10 }} />
           <T size={12} weight={700} color={C.muted} letterSpacing={1.68} style={{ marginBottom: 8, paddingHorizontal: 12 }}>
             WORKSPACE
           </T>
@@ -157,7 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <T size={14} color={C.muted} style={{ marginTop: 8, lineHeight: 20 }}>
               Small money habits add up.
             </T>
-            <LinkButton onPress={() => go('Nemo AI')}>Ask Nemo</LinkButton>
+            <LinkButton onPress={() => router.push('/nemo-ai')}>Ask Nemo</LinkButton>
           </View>
         </View>
       ) : null}
@@ -191,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <T size={14} weight={700}>{view === 'Home' ? 'Overview' : view}</T>
               </View>
             ) : (
-              <Brand onPress={() => go('Home')} />
+              <Brand onPress={goHome} />
             )}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: width >= 640 ? 12 : 8 }}>
               {width >= 640 && isAuthPreview ? (
@@ -230,7 +236,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Open profile"
-                onPress={() => go('Profile')}
+                onPress={() => router.push('/profile')}
                 style={({ hovered }: any) => [
                   { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 4 },
                   hovered && { backgroundColor: C.paper },

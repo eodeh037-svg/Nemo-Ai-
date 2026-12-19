@@ -1,4 +1,5 @@
 import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { C, s } from '@/constants/design';
 import { categories } from '@/constants/data';
@@ -18,8 +19,8 @@ export default function BudgetScreen() {
     income,
     visible,
     openModal,
-    go,
   } = useNemo();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const twoCols = width >= 1024;
 
@@ -128,7 +129,7 @@ export default function BudgetScreen() {
                   ? 'You are close to your plan. Review the largest category before adding new spending.'
                   : 'Your plan has room. Keep checking in as the month goes on.'}
               </T>
-              <LinkButton onPress={() => go('Nemo AI')}>Ask Nemo</LinkButton>
+              <LinkButton onPress={() => router.push('/nemo-ai')}>Ask Nemo</LinkButton>
             </View>
           </View>
         </View>

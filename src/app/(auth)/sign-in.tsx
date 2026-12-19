@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { AuthCard } from '@/components/AuthCard';
 import { Button, Field, Input, LinkButton, T } from '@/components/ui';
 import { C } from '@/constants/design';
@@ -10,14 +11,15 @@ const emailLooksValid = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val
 
 export default function SignInScreen() {
   const {
-    go,
     announce,
     authBusy,
     authError,
     clearAuthError,
     isAuthPreview,
+    setAuthPreview,
     signIn,
   } = useNemo();
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -37,7 +39,8 @@ export default function SignInScreen() {
     }
 
     if (isAuthPreview) {
-      go('Home');
+      setAuthPreview(false);
+      router.push('/');
       announce('You’re exploring Nemo. Create an account to save your progress.');
       return;
     }
@@ -97,7 +100,7 @@ export default function SignInScreen() {
           </Button>
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
-          <LinkButton onPress={() => go('Create account')}>Create account</LinkButton>
+          <LinkButton onPress={() => router.push('/create-account')}>Create account</LinkButton>
         </View>
       </View>
     </AuthCard>

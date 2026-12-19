@@ -1,4 +1,5 @@
 import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { C, s } from '@/constants/design';
 import { advisors } from '@/constants/data';
@@ -9,7 +10,8 @@ import { LinkButton, T } from '@/components/ui';
 import { useNemo } from '@/context/NemoContext';
 
 export default function AdvisorsScreen() {
-  const { setAdvisor, openModal, go } = useNemo();
+  const { setAdvisor, openModal } = useNemo();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const columns = width >= 1280 ? 3 : width >= 768 ? 2 : 1;
 
@@ -73,7 +75,7 @@ export default function AdvisorsScreen() {
         <T size={14} color={C.muted} style={{ marginTop: 4 }}>
           Nemo can summarise your numbers before you speak with anyone.
         </T>
-        <LinkButton onPress={() => go('Nemo AI')}>Ask Nemo a question</LinkButton>
+        <LinkButton onPress={() => router.push('/nemo-ai')}>Ask Nemo a question</LinkButton>
       </View>
     </View>
   );

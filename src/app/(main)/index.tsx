@@ -1,4 +1,5 @@
 import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ellipse, Svg } from 'react-native-svg';
 
 import { C, cardShadow, s } from '@/constants/design';
@@ -13,7 +14,6 @@ import { useNemo } from '@/context/NemoContext';
 export default function DashboardScreen() {
   const {
     profile,
-    go,
     openModal,
     hidden,
     setHidden,
@@ -30,6 +30,7 @@ export default function DashboardScreen() {
     categoryTotals,
     slice,
   } = useNemo();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const desktop = width >= 768;
   const heroSize = Math.min(55.2, Math.max(34.4, width * 0.05));
@@ -171,7 +172,7 @@ export default function DashboardScreen() {
                   : `You’ve used ${percent}% of your budget. Let’s keep that momentum going.`}
               </T>
             </View>
-            <Pressable accessibilityRole="button" onPress={() => go('Nemo AI')} style={{ marginTop: 'auto', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, minHeight: 44 }}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/nemo-ai')} style={{ marginTop: 'auto', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, minHeight: 44 }}>
               <T size={14} weight={800} color="#245e48">Chat with Nemo</T>
               <Icon name="arrow" size={15} color="#245e48" />
             </Pressable>
@@ -187,8 +188,8 @@ export default function DashboardScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {[
             { label: 'Add transaction', icon: 'plus', onPress: () => openModal('add transaction'), subtitle: 'Log income or expense', bg: '#e0f2e8', fg: C.forest },
-            { label: 'View budget', icon: 'wallet', onPress: () => go('Budget'), subtitle: 'Manage your spending', bg: '#e8f0f7', fg: '#365b70' },
-            { label: 'Savings goals', icon: 'target', onPress: () => go('Savings goals'), subtitle: 'Track your progress', bg: '#fbf1da', fg: '#775514' },
+            { label: 'View budget', icon: 'wallet', onPress: () => router.push('/budget'), subtitle: 'Manage your spending', bg: '#e8f0f7', fg: '#365b70' },
+            { label: 'Savings goals', icon: 'target', onPress: () => router.push('/savings-goals'), subtitle: 'Track your progress', bg: '#fbf1da', fg: '#775514' },
             { label: 'Upcoming bills', icon: 'date', onPress: () => openModal('bills'), subtitle: 'See what’s due soon', bg: '#edeaf6', fg: '#55456d' },
           ].map((item) => (
             <View key={item.label} style={{ flexGrow: 1, flexBasis: width >= 640 ? '22%' : '46%', minWidth: 0 }}>
@@ -209,7 +210,7 @@ export default function DashboardScreen() {
             slice={slice}
             setSlice={setSlice}
             visible={visible}
-            onDetails={() => go('Insights')}
+            onDetails={() => router.push('/insights')}
           />
         </View>
       </View>
@@ -218,7 +219,7 @@ export default function DashboardScreen() {
         <View style={[s.panel, { flex: desktop ? 1.14 : undefined, padding: 16 }]}>
           <View style={{ marginBottom: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 4 }}>
             <T display size={19} weight={800} letterSpacing={-0.665}>Recent transactions</T>
-            <LinkButton onPress={() => go('Activity')}>View activity</LinkButton>
+            <LinkButton onPress={() => router.push('/activity')}>View activity</LinkButton>
           </View>
           {monthSortedTx.length ? (
             <TransactionRows items={monthSortedTx.slice(0, 3)} />

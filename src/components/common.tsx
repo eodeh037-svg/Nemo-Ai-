@@ -1,4 +1,5 @@
 import { Pressable, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 
 import { C, s } from '@/constants/design';
 import { prettyDate, screenIntro, type Tx } from '@/constants/data';
@@ -161,10 +162,11 @@ export function UpcomingCommitments({ limit }: { limit?: number }) {
 }
 
 export function MonthlyPlan() {
-  const { visible, spent, limit, percent, firstGoal, go } = useNemo();
+  const { visible, spent, limit, percent, firstGoal } = useNemo();
+  const router = useRouter();
   return (
     <View style={[s.panel, { padding: 16 }]}>
-      <SectionTitle title="Monthly plan" subtitle="Small steps towards your big picture" action={<LinkButton onPress={() => go('Budget')}>View budget</LinkButton>} />
+      <SectionTitle title="Monthly plan" subtitle="Small steps towards your big picture" action={<LinkButton onPress={() => router.push('/budget')}>View budget</LinkButton>} />
       <View style={{ gap: 16 }}>
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

@@ -49,7 +49,6 @@ import {
   localDate,
   routeToView,
   txInMonth,
-  viewToRoute,
   type Goal,
   type Profile,
   type Tx,
@@ -340,17 +339,6 @@ function useNemoStore() {
       };
     });
   }, []);
-
-  const go = useCallback(
-    (next: string) => {
-      setModal('');
-      if (next === 'Home' && authPreview) setAuthPreview(false);
-      const href = viewToRoute[next] ?? '/';
-      router.push(href as any);
-      if (Platform.OS === 'web' && typeof window !== 'undefined') window.scrollTo(0, 0);
-    },
-    [authPreview, router],
-  );
 
   const announce = useCallback((message: string) => setToast(message), []);
 
@@ -930,12 +918,14 @@ function useNemoStore() {
   }, [resetFinancialDraft]);
 
   const startAuthPreview = useCallback(
-    (next: string) => {
+    (route: string) => {
+      setModal('');
       setAuthPreview(true);
       setAuthError('');
-      go(next);
+      // Preview is only a data flag; navigation itself is always Expo Router.
+      router.push(route as any);
     },
-    [go],
+    [router],
   );
 
   const saveFinancialProgress = useCallback(
@@ -968,7 +958,8 @@ function useNemoStore() {
   const finishOnboarding = useCallback(async (): Promise<void> => {
     if (financialBusy) return;
     if (!isAuthenticated || isAuthPreview) {
-      go('Home');
+      setAuthPreview(false);
+      router.push('/');
       return;
     }
     setFinancialBusy(true);
@@ -988,11 +979,12 @@ function useNemoStore() {
     } finally {
       setFinancialBusy(false);
     }
-  }, [announce, applySessionProfile, authUser, financialBusy, financialDraft, go, isAuthPreview, isAuthenticated]);
+  }, [announce, applySessionProfile, authUser, financialBusy, financialDraft, isAuthPreview, isAuthenticated, router]);
 
   const skipOnboarding = useCallback(() => {
-    go('Home');
-  }, [go]);
+    setAuthPreview(false);
+    router.push('/');
+  }, [router]);
 
   useEffect(() => {
     if (restoreStartedRef.current) return;
@@ -1128,7 +1120,6 @@ function useNemoStore() {
     removeGoalRecord,
     saveBudgetLimits,
     startVoice,
-    go,
     openModal,
     closeModal,
     authStatus,

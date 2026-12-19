@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { C, cardShadow } from '@/constants/design';
@@ -9,7 +10,8 @@ import { useNemo } from '@/context/NemoContext';
 export function AuthCard({ children }: { children: ReactNode }) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { go, toast } = useNemo();
+  const { setAuthPreview, toast } = useNemo();
+  const router = useRouter();
   const padding = width >= 640 ? 32 : 20;
 
   return (
@@ -37,7 +39,13 @@ export function AuthCard({ children }: { children: ReactNode }) {
             ...cardShadow,
           }}
         >
-          <Brand onPress={() => go('Home')} style={{ marginBottom: 16 }} />
+          <Brand
+            onPress={() => {
+              setAuthPreview(false);
+              router.push('/');
+            }}
+            style={{ marginBottom: 16 }}
+          />
           {children}
         </View>
       </ScrollView>

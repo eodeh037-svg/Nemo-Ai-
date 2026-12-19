@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
-import type { ScrollViewInstance } from 'react-native';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 
 import { C, s } from '@/constants/design';
 import { Icon } from '@/components/Icon';
@@ -29,13 +34,15 @@ export default function NemoAIScreen() {
     clearChatError,
     startNewConversation,
   } = useNemo();
-  const { width, height } = useWindowDimensions();
-  const listRef = useRef<ScrollViewInstance>(null);
-  const desktop = width >= 1024;
-  const chatHeight = Math.max(340, height - (desktop ? 250 : 330));
+  const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
+  // Keep the latest exchange in view. This fires for new messages, replies,
+  // history loads, and the thinking indicator so the newest content is visible.
   useEffect(() => {
-    listRef.current?.scrollToEnd({ animated: true });
+    const id = requestAnimationFrame(() => {
+      listRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => cancelAnimationFrame(id);
   }, [messages.length, thinking]);
 
   const newConversation = () => {
@@ -44,23 +51,33 @@ export default function NemoAIScreen() {
     announce('Started a new conversation.');
   };
 
-  return (
-    <View style={{ gap: 16 }}>
-      <ScreenHeader
-        view="Nemo AI"
-        action={
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <Button variant="secondary" onPress={newConversation}>
-              New chat
-            </Button>
-            <Button variant="secondary" onPress={() => openModal('conversation history')}>
-              History
-            </Button>
-          </View>
-        }
-      />
+  const scrollToLatest = () => {
+    listRef.current?.scrollToEnd({ animated: true });
+  };
 
-      <View style={[s.panel, { overflow: 'hidden' }]}>
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, minHeight: 0 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+    >
+      <View style={{ flex: 1, minHeight: 0, gap: 12 }}>
+        <ScreenHeader
+          view="Nemo AI"
+          action={
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button variant="secondary" onPress={newConversation}>
+                New chat
+              </Button>
+              <Button variant="secondary" onPress={() => openModal('conversation history')}>
+                History
+              </Button>
+            </View>
+          }
+        />
+
+        {/* The chat panel fills the remaining height; only the message list scrolls. */}
+        <View style={[s.panel, { flex: 1, minHeight: 0, overflow: 'hidden' }]}>
         <View
           style={{
             flexDirection: 'row',
@@ -84,12 +101,16 @@ export default function NemoAIScreen() {
           </View>
         </View>
 
-        <ScrollView
-          ref={listRef}
-          style={{ height: chatHeight }}
-          contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1, justifyContent: messages.length ? 'flex-start' : 'center' }}
-          keyboardShouldPersistTaps="handled"
-        >
+          <ScrollView
+            ref={listRef}
+            style={{ flex: 1, minHeight: 0 }}
+            contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1, justifyContent: messages.length ? 'flex-start' : 'center' }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            nestedScrollEnabled
+            onContentSizeChange={scrollToLatest}
+            showsVerticalScrollIndicator
+          >
           {messages.length === 0 ? (
             <View style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}>
               <Nemo mood="helping" size={170} animated={true} />
@@ -165,9 +186,9 @@ export default function NemoAIScreen() {
               <T size={14} color={C.muted}>Nemo is thinking…</T>
             </View>
           ) : null}
-        </ScrollView>
+          </ScrollView>
 
-        {chatError ? (
+          {chatError ? (
           <View
             accessibilityRole="alert"
             style={{
@@ -232,6 +253,7 @@ export default function NemoAIScreen() {
           </T>
         </View>
       </View>
-    </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }

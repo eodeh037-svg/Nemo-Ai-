@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { C } from '@/constants/design';
@@ -15,11 +15,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { view, unread, setUnread, openModal, profile, toast, isAuthPreview, setAuthPreview } = useNemo();
   const router = useRouter();
+  const pathname = usePathname();
   const goHome = () => {
     setAuthPreview(false);
     router.push('/');
   };
   const desktop = Platform.OS === 'web' && width >= 1024;
+  // The chat screen owns its own scroll (the message list). Nesting it inside
+  // this page ScrollView causes Android to steal upward swipes from the inner
+  // message list, so the conversation cannot be scrolled through.
+  const isChatRoute = pathname === '/nemo-ai';
   const profileName = profile?.name ?? 'Guest';
   const wide = width >= 1280;
   const sidebarWidth = wide ? 242 : 226;
@@ -252,20 +257,36 @@ export function AppShell({ children }: { children: ReactNode }) {
           </View>
         </View>
 
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{
-            width: '100%',
-            maxWidth: 1440,
-            alignSelf: 'center',
-            paddingHorizontal: horizontal,
-            paddingTop: 24,
-            paddingBottom: desktop ? 40 : 112 + insets.bottom,
-          }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
+        {isChatRoute ? (
+          <View
+            style={{
+              flex: 1,
+              width: '100%',
+              maxWidth: 1440,
+              alignSelf: 'center',
+              paddingHorizontal: horizontal,
+              paddingTop: 16,
+              paddingBottom: desktop ? 16 : 88 + insets.bottom,
+            }}
+          >
+            {children}
+          </View>
+        ) : (
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{
+              width: '100%',
+              maxWidth: 1440,
+              alignSelf: 'center',
+              paddingHorizontal: horizontal,
+              paddingTop: 24,
+              paddingBottom: desktop ? 40 : 112 + insets.bottom,
+            }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+        )}
       </View>
 
       {!desktop ? (

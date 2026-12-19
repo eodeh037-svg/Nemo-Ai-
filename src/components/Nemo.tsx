@@ -1,10 +1,13 @@
-import { useId, useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import Animated, {
-  useSharedValue,
-  withTiming,
-  useAnimatedStyle,
   Easing,
+  cancelAnimation,
+  useAnimatedStyle,
   useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, {
   Circle,
@@ -45,26 +48,41 @@ export function Nemo({
   const floatY = useSharedValue(0);
 
   useEffect(() => {
-    if (!reducedMotion && animated) {
-      floatY.value = withTiming(10, { duration: 2000 }, () => {
-        floatY.value = 0;
-      });
+    if (reducedMotion || !animated) {
+      cancelAnimation(floatY);
+      floatY.value = withTiming(0, { duration: 120 });
+      return;
     }
-  }, [reducedMotion, animated]);
+
+    // Gentle bob so Nemo feels alive while "thinking" (or any animated mood).
+    floatY.value = withRepeat(
+      withSequence(
+        withTiming(-5, { duration: 900, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 900, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+      false,
+    );
+
+    return () => {
+      cancelAnimation(floatY);
+      floatY.value = 0;
+    };
+  }, [animated, floatY, reducedMotion]);
 
   const floatStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: reducedMotion ? 0 : floatY.value }],
+    transform: [{ translateY: floatY.value }],
   }));
 
   return (
-    <Svg
-      viewBox="0 0 240 225"
-      width={size}
-      height={(size * 225) / 240}
-      style={[style, floatStyle]}
-      role="img"
-      accessibilityLabel={mood === 'avatar' ? 'Nemo' : `${mood} Nemo`}
-    >
+    <Animated.View style={[{ width: size, height: (size * 225) / 240 }, style, floatStyle]}>
+      <Svg
+        viewBox="0 0 240 225"
+        width={size}
+        height={(size * 225) / 240}
+        accessibilityRole="image"
+        accessibilityLabel={mood === 'avatar' ? 'Nemo' : `${mood} Nemo`}
+      >
       <Defs>
         <RadialGradient id={`${id}body`} cx="0.32" cy="0.23" r="0.82">
           <Stop stopColor="#dbfff1" />
@@ -150,19 +168,22 @@ export function Nemo({
             fill="none"
           />
         ) : (
-          [86, 151].map((x, i) => (
-            <G key={x} transform={`rotate(${i ? 8 : -7} ${x} 102)`}>
-              <Ellipse
-                cx={x}
-                cy="102"
-                rx="13.6"
-                ry={mood === 'surprised' ? 18 : 15.5}
-                fill={`url(#${id}eye)`}
-              />
-              <Ellipse cx={x - 4} cy="96" rx="4.3" ry="4.9" fill="#fff" />
-              <Circle cx={x + 4} cy="108" r="2" fill="#a9dbcd" />
-            </G>
-          ))
+          [86, 151].map((x, i) => {
+            const lookUp = mood === 'thinking' ? -4 : 0;
+            return (
+              <G key={x} transform={`rotate(${i ? 8 : -7} ${x} 102)`}>
+                <Ellipse
+                  cx={x}
+                  cy="102"
+                  rx="13.6"
+                  ry={mood === 'surprised' ? 18 : 15.5}
+                  fill={`url(#${id}eye)`}
+                />
+                <Ellipse cx={x - 4} cy={96 + lookUp} rx="4.3" ry="4.9" fill="#fff" />
+                <Circle cx={x + 4} cy={108 + lookUp} r="2" fill="#a9dbcd" />
+              </G>
+            );
+          })
         )}
         {mood === 'surprised' ? (
           <Ellipse cx="119" cy="124" rx="7" ry="9" fill="#223e35" />
@@ -180,7 +201,7 @@ export function Nemo({
           fill={`url(#${id}limb)`}
           transform={
             mood === 'thinking'
-              ? 'translate(22 -8) rotate(-14 55 130)'
+              ? 'translate(46 -22) rotate(-38 55 130)'
               : mood === 'happy' || mood === 'celebrating'
                 ? 'rotate(37 51 132) translate(-4 -14)'
                 : ''
@@ -195,6 +216,7 @@ export function Nemo({
           <Circle cx="21" cy="102" r="2" />
         </G>
       )}
-    </Svg>
+      </Svg>
+    </Animated.View>
   );
 }

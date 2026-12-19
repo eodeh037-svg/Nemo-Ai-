@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +18,61 @@ import { useNemo } from '@/context/NemoContext';
 
 
 const prompts = ['How am I doing?', 'Help me save', 'What should I track?'];
+
+function ThinkingDots() {
+  const [dots] = useState(() => [0, 1, 2].map(() => new Animated.Value(0.3)));
+
+  useEffect(() => {
+    const loops = dots.map((dot, index) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(index * 180),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 260,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 0.3,
+            duration: 260,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.delay(Math.max(0, (dots.length - index - 1) * 180)),
+        ]),
+      ),
+    );
+
+    loops.forEach((loop) => loop.start());
+    return () => loops.forEach((loop) => loop.stop());
+  }, [dots]);
+
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      {dots.map((dot, index) => (
+        <Animated.View
+          key={index}
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 4,
+            backgroundColor: C.forest,
+            opacity: dot,
+            transform: [
+              {
+                scale: dot.interpolate({
+                  inputRange: [0.3, 1],
+                  outputRange: [0.75, 1],
+                }),
+              },
+            ],
+          }}
+        />
+      ))}
+    </View>
+  );
+}
 
 export default function NemoAIScreen() {
   const {
@@ -169,21 +226,42 @@ export default function NemoAIScreen() {
 
           {thinking ? (
             <View
+              accessibilityRole="status"
+              accessibilityLabel="Nemo is thinking"
               style={{
                 alignSelf: 'flex-start',
-                maxWidth: '86%',
-                borderRadius: 16,
-                borderBottomLeftRadius: 4,
-                backgroundColor: '#edf5ef',
-                paddingHorizontal: 14,
-                paddingVertical: 10,
+                maxWidth: '92%',
                 flexDirection: 'row',
-                alignItems: 'center',
+                alignItems: 'flex-end',
                 gap: 8,
               }}
             >
-              <Nemo mood="thinking" size={54} style={{ flexShrink: 0 }} animated={true} />
-              <T size={14} color={C.muted}>Nemo is thinking…</T>
+              <Nemo mood="thinking" size={88} style={{ flexShrink: 0 }} animated />
+              <View style={{ marginBottom: 10, gap: 4, flexShrink: 1 }}>
+                {/* Small thought-bubble tail */}
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginLeft: 8 }}>
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#cfe2d5' }} />
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#dceee4', marginBottom: 2 }} />
+                </View>
+                <View
+                  style={{
+                    borderRadius: 18,
+                    borderBottomLeftRadius: 6,
+                    borderWidth: 1,
+                    borderColor: '#cfe2d5',
+                    backgroundColor: '#f4faf6',
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    gap: 8,
+                    minWidth: 132,
+                  }}
+                >
+                  <T size={12} weight={700} color="#5e7c70">
+                    Nemo is thinking
+                  </T>
+                  <ThinkingDots />
+                </View>
+              </View>
             </View>
           ) : null}
           </ScrollView>
